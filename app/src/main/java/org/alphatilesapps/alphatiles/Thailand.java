@@ -581,6 +581,7 @@ public class Thailand extends GameActivity {
                 Syllable chosenSyllable = fourSyllableChoices.get(answerChoiceIndex);
                 switch (refType) {
                     case "SYLLABLE_AUDIO":
+                    case "SYLLABLE_TEXT": // adding this case back - not sure how it got deleted
                         if (chosenSyllable.text.equals(refSyllable.text)) {
                             goodMatch = true;
                         }
