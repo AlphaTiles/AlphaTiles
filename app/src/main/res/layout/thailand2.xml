@@ -142,15 +142,32 @@
         android:tag="0"
         android:text="@string/gameTileInFocus"
         android:textColor="#FFFFFF"
-        app:autoSizeTextType="uniform"
         app:autoSizeMaxTextSize="150sp"
         app:autoSizeMinTextSize="15sp"
         app:autoSizeStepGranularity="2sp"
+        app:autoSizeTextType="uniform"
         app:layout_constraintBottom_toTopOf="@+id/horGuidelineRefBottom"
         app:layout_constraintDimensionRatio="1"
         app:layout_constraintEnd_toStartOf="@+id/verGuidelineRefRight"
+        app:layout_constraintHorizontal_bias="0.496"
         app:layout_constraintStart_toStartOf="@+id/verGuidelineRefLeft"
-        app:layout_constraintTop_toTopOf="@+id/horGuidelineRefTop" />
+        app:layout_constraintTop_toTopOf="@+id/horGuidelineRefTop"
+        app:layout_constraintVertical_bias="1.0" />
+
+    <VideoView
+        android:id="@+id/referenceVideo"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/horGuidelineRefBottom"
+        app:layout_constraintDimensionRatio="1"
+        app:layout_constraintEnd_toStartOf="@+id/verGuidelineRefRight"
+        app:layout_constraintHorizontal_bias="0.496"
+        app:layout_constraintStart_toStartOf="@+id/verGuidelineRefLeft"
+        app:layout_constraintTop_toTopOf="@+id/horGuidelineRefTop"
+        app:layout_constraintVertical_bias="0.0" />
 
     <TextView
         android:id="@+id/choice01"

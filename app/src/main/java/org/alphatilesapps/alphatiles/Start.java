@@ -472,6 +472,7 @@ public class Start extends AppCompatActivity {
                 header = false;
             } else {
                 Word word = new Word(thisLineArray[0], thisLineArray[1], Integer.parseInt(thisLineArray[2]), thisLineArray[3], "", thisLineArray[5]);
+                word.hasVideo = getResources().getIdentifier(word.wordInLWC + "_v", "raw", getPackageName()) != 0;
                 if (!word.hasNull()) {
                     wordList.add(word);
                 }
@@ -669,10 +670,10 @@ public class Start extends AppCompatActivity {
                 gameList.gameInstrDurationTitle = thisLineArray[5];
                 gameList.gameModeTitle = thisLineArray[6];
                 gameList.gameStageTitle = thisLineArray[7];
-                gameList.gameLookBackTitle = thisLineArray[8];
+                /*gameList.gameLookBackTitle = thisLineArray[8];
                 gameList.gameAccuracyTitle = thisLineArray[9];
                 gameList.gameAttemptsTitle = thisLineArray[10];
-                gameList.gameDoorTextColorTitle  = thisLineArray[11];
+                gameList.gameDoorTextColorTitle  = thisLineArray[11];*/
                 header = false;
             } else {
                 Game game = new Game(thisLineArray[0], thisLineArray[1], thisLineArray[2], thisLineArray[3], thisLineArray[4], thisLineArray[5], thisLineArray[6], thisLineArray[7], Integer.parseInt(thisLineArray[8]), Integer.parseInt(thisLineArray[9]), Integer.parseInt(thisLineArray[10]),thisLineArray[11]);
@@ -832,6 +833,7 @@ public class Start extends AppCompatActivity {
         public String mixedDefs;
         public String adjustment;
         public String stageOfFirstAppearance;
+        public boolean hasVideo = false;
 
         public Word(String wordInLWC, String wordInLOP, int duration, String mixedDefs, String adjustment, String stageOfFirstAppearance) {
             this.wordInLWC = wordInLWC;
@@ -1133,8 +1135,11 @@ public class Start extends AppCompatActivity {
             return wordPosition;
         }
 
-
         public ArrayList<Word> returnFourWords(Word refWord, Tile refTile, int challengeLevel, String refType) {
+            return returnFourWords(refWord, refTile, challengeLevel, refType, false);
+        }
+
+        public ArrayList<Word> returnFourWords(Word refWord, Tile refTile, int challengeLevel, String refType, boolean requireVideo) {
 
             ArrayList<Word> fourWordChoices = new ArrayList<>();
             // Note that the following are four non-overlapping groups: easyWords, moderateWords, hardWords, wordInLOP
@@ -1166,6 +1171,9 @@ public class Start extends AppCompatActivity {
 
             for (int i = 0; i < wordList.size(); i++) {
                 Word aWord = wordList.get(i);
+                if (requireVideo && !aWord.hasVideo) {
+                    continue;
+                }
                 aWordParsedIntoTiles = tileList.parseWordIntoTiles(aWord.wordInLOP, aWord);
                 String firstTileString = aWordParsedIntoTiles.get(0).text;
 

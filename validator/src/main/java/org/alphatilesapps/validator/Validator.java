@@ -343,7 +343,8 @@ public class Validator {
             "audio_tiles_optional", "audio/mpeg",
             "audio_instructions_optional", "audio/mpeg",
             "audio_syllables_optional", "audio/mpeg",
-            "font", "application/x-font-ttf, font/ttf, text/xml"
+            "font", "application/x-font-ttf, font/ttf, text/xml",
+            "video_words","mp4"
     ));
 
     /**
@@ -1710,7 +1711,11 @@ public class Validator {
 
 
                 for (GoogleDriveItem driveResource : folderContents) {
-                    Path pathForResource = outputFolderPath.resolve(driveResource.getName());
+                    String fileName = driveResource.getName();
+                    if (subFolderName.contains("video")) {
+                        fileName = addSuffix(fileName, "_v");
+                    }
+                    Path pathForResource = outputFolderPath.resolve(fileName);
                     java.io.File downloadedResource = pathForResource.toFile();
                     OutputStream out = new FileOutputStream(downloadedResource);
                     driveService.files().get(driveResource.getId()).executeMediaAndDownloadTo(out);
@@ -3508,6 +3513,13 @@ public class Validator {
         for (int i = 0; i < tileList.size(); i++) {
             tileHashMap.put(tileList.get(i).text, tileList.get(i));
         }
+    }
+
+    private static String addSuffix(String fileName, String suffix) {
+        int dot = fileName.lastIndexOf('.');
+        String base = (dot < 0) ? fileName : fileName.substring(0, dot);
+        String ext = (dot < 0) ? "" : fileName.substring(dot);
+        return base.endsWith(suffix) ? fileName : base + suffix + ext;
     }
 
 }

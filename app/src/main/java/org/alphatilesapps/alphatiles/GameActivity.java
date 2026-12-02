@@ -360,7 +360,7 @@ public abstract class GameActivity extends AppCompatActivity {
                 TextView challengeLevelBox = findViewById(R.id.challengeLevelView);
                 int displayedChallengeLevel;
                 if (gameList.get(gameNumber - 1).country.equals("Thailand")) {
-                    displayedChallengeLevel = challengeLevel / 100;
+                    displayedChallengeLevel = Integer.parseInt(String.valueOf(challengeLevel).substring(0, 1));
                 } else {
                     displayedChallengeLevel = challengeLevel;
                 }

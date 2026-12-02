@@ -4,10 +4,12 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.media.MediaPlayer;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.VideoView;
 
 import androidx.annotation.NonNull;
 
@@ -26,7 +28,7 @@ public class Thailand extends GameActivity {
     ArrayList<Start.Syllable> fourSyllableChoices = new ArrayList<>();
 
     private static final String[] TYPES = {"TILE_LOWER", "TILE_UPPER", "TILE_AUDIO", "WORD_TEXT",
-            "WORD_IMAGE", "WORD_AUDIO", "SYLLABLE_TEXT", "SYLLABLE_AUDIO"};
+            "WORD_IMAGE", "WORD_AUDIO", "SYLLABLE_TEXT", "SYLLABLE_AUDIO","CONTEXTUAL","TILE_VIDEO","WORD_VIDEO"};
 
     String refType;
     Start.Tile refTile;
@@ -41,6 +43,13 @@ public class Thailand extends GameActivity {
     int refColor;
     int challengeLevelThai;
     int correctButtonIndex;
+    VideoView refVideo;
+    VideoView[] choiceVideos = new VideoView[4];
+    private static final int[] CHOICE_VIDEO_IDS = {
+            R.id.choiceVideo01, R.id.choiceVideo02, R.id.choiceVideo03, R.id.choiceVideo04
+    };
+    boolean requireVideoRef;
+    boolean requireVideoChoices;
 
     protected static final int[] GAME_BUTTONS = {
             R.id.choice01, R.id.choice02, R.id.choice03, R.id.choice04
@@ -165,8 +174,26 @@ public class Thailand extends GameActivity {
         // choiceType = "WORD_IMAGE" (1-indexed index in the TYPES array)
         String clString = String.valueOf(challengeLevel);
         challengeLevelThai = Integer.parseInt(clString.substring(0, 1));
-        refType = TYPES[Integer.parseInt(clString.substring(1, 2)) - 1];
-        choiceType = TYPES[Integer.parseInt(clString.substring(2, 3)) - 1];
+        // Adding video options makes TYPES.length() > 9, so a new type of parsing was needed
+        //     to support values of 10 or higher.
+        // Preserving the original behavior for clStrings with 3 values...
+        if (clString.length() == 3) {
+            refType = TYPES[Integer.parseInt(clString.substring(1, 2)) - 1];
+            choiceType = TYPES[Integer.parseInt(clString.substring(2, 3)) - 1];
+        // ...and using the new 0-padded parsing otherwise. E.g: 20305 would be identical to the example above
+        } else if (clString.length() == 5){
+            refType = TYPES[Integer.parseInt(clString.substring(1, 3)) - 1];
+            choiceType = TYPES[Integer.parseInt(clString.substring(3, 5)) - 1];
+        } else {
+            throw new IllegalArgumentException("Unexpected challenge level format: " + clString);
+        }
+
+        // Explicitly call out invalid choice/reference pairings instead of them failing quietly
+        String unsupportedReason = unsupportedCombinationReason(refType, choiceType);
+        if (unsupportedReason != null) {
+            throw new IllegalArgumentException("Unsupported Thailand challenge level " + challengeLevel
+                    + " (" + refType + " reference, " + choiceType + " choices): " + unsupportedReason);
+        }
 
         int gameID = 0;
         if (choiceType.equals("WORD_TEXT")) {
@@ -178,6 +205,21 @@ public class Thailand extends GameActivity {
         }
 
         updateGuidelines();
+
+        requireVideoRef = refType.equals("WORD_VIDEO") || choiceType.equals("WORD_VIDEO");
+        requireVideoChoices = choiceType.equals("WORD_VIDEO");
+        refVideo = findViewById(R.id.referenceVideo);
+        if (requireVideoChoices) {
+            for (int i = 0; i < 4; i++) {
+                choiceVideos[i] = findViewById(CHOICE_VIDEO_IDS[i]);
+                final int index = i;
+                TextView choiceButton = findViewById(GAME_BUTTONS[i]);
+                choiceButton.setOnLongClickListener(v -> {
+                    playChoicePreview(index);
+                    return true; // consume it so releasing the press doesn't count as a tap
+                });
+            }
+        }
 
         ActivityLayouts.applyEdgeToEdge(this, gameID);
         ActivityLayouts.setStatusAndNavColors(this);
@@ -215,6 +257,20 @@ public class Thailand extends GameActivity {
         }
     }
 
+    // Returns why a reference/choice type pairing isn't supported, or null if it is supported
+    private static String unsupportedCombinationReason(String refType, String choiceType) {
+        if (choiceType.contains("AUDIO")) {
+            return "choices cannot be audio";
+        }
+        if (refType.contains("SYLLABLE") && choiceType.contains("TILE")) {
+            return "tile choices are not supported with a syllable reference";
+        }
+        if (refType.contains("WORD") && choiceType.contains("SYLLABLE")) {
+            return "syllable choices are not supported with a word reference";
+        }
+        return null;
+    }
+
     public void repeatGame(View view) {
         if (!repeatLocked) {
             playAgain();
@@ -244,7 +300,7 @@ public class Thailand extends GameActivity {
                 boolean freshTile = false;
                 int freshChecks = 0;
                 while (!freshTile) {
-                    chooseWord();
+                    chooseRefWord();
                     freshChecks++;
                     parsedRefWordTileArray = tileList.parseWordIntoTiles(refWord.wordInLOP, refWord);
                     refTile = firstAudibleTile(refWord);
@@ -252,7 +308,7 @@ public class Thailand extends GameActivity {
                     refTileType = refTile.typeOfThisTileInstance;
                     while (challengeLevelThai == 1 && refTileType.equals("T")) {
                         // JP: disallow tone marker from being reference in level 1
-                        chooseWord();
+                        chooseRefWord();
                         parsedRefWordTileArray = tileList.parseWordIntoTiles(refWord.wordInLOP, refWord);
                         refTile = firstAudibleTile(refWord);
                         refString = refTile.text;
@@ -266,7 +322,7 @@ public class Thailand extends GameActivity {
                 boolean freshTile = false;
                 int freshChecks = 0;
                 while (!freshTile) {
-                    chooseWord();
+                    chooseRefWord();
                     freshChecks++;
                     parsedRefWordTileArray = tileList.parseWordIntoTiles(refWord.wordInLOP, refWord);
                     refTile = firstAudibleTile(refWord);
@@ -274,7 +330,7 @@ public class Thailand extends GameActivity {
                     refTileType = refTile.typeOfThisTileInstance;
                     while (challengeLevelThai == 1 && refTileType.equals("T")) {
                         // JP: disallow tone marker from being reference in level 1
-                        chooseWord();
+                        chooseRefWord();
                         parsedRefWordTileArray = tileList.parseWordIntoTiles(refWord.wordInLOP, refWord);
                         refTile = firstAudibleTile(refWord);
                         refString = refTile.upper;
@@ -289,7 +345,7 @@ public class Thailand extends GameActivity {
                 boolean freshTile = false;
                 int freshChecks = 0;
                 while (!freshTile) {
-                    chooseWord();
+                    chooseRefWord();
                     freshChecks++;
                     parsedRefWordTileArray = tileList.parseWordIntoTiles(refWord.wordInLOP, refWord);
                     refTile = firstAudibleTile(refWord);
@@ -297,7 +353,7 @@ public class Thailand extends GameActivity {
                     refTileType = refTile.typeOfThisTileInstance;
                     while (challengeLevelThai == 1 && refTileType.equals("T")) {
                         // JP: disallow tone marker from being reference in level 1
-                        chooseWord();
+                        chooseRefWord();
                         freshChecks++;
                         parsedRefWordTileArray = tileList.parseWordIntoTiles(refWord.wordInLOP, refWord);
                         refTile = firstAudibleTile(refWord);
@@ -418,6 +474,9 @@ public class Thailand extends GameActivity {
             case "WORD_AUDIO":
                 refItem.setBackgroundResource(R.drawable.zz_click_for_word_audio);
                 break;
+            case "WORD_VIDEO":
+                prepareVideo(refVideo, refWord, false);
+                break;
             default:
                 break;
         }
@@ -435,6 +494,9 @@ public class Thailand extends GameActivity {
             fourWordChoices = syllableList.returnFourWordChoices(refString, challengeLevelThai);
         } else if (refType.contains("SYLLABLE") && (choiceType.contains("SYLLABLE"))) {
             fourSyllableChoices = syllableList.returnFourSyllableChoices(refString, challengeLevelThai);
+        } else if ((choiceType.equals("WORD_TEXT") || choiceType.equals("WORD_IMAGE") || choiceType.equals("WORD_VIDEO"))
+            && (!refType.contains("SYLLABLE"))) {
+            fourWordChoices = wordList.returnFourWords(refWord, refTile, challengeLevelThai, refType, requireVideoChoices);
         }
 
         switch (choiceType) {
@@ -496,6 +558,14 @@ public class Thailand extends GameActivity {
                     }
                 }
                 break;
+            case "WORD_VIDEO":
+                for (int t = 0; t < GAME_BUTTONS.length; t++) {
+                    TextView choiceButton = findViewById(GAME_BUTTONS[t]);
+                    choiceButton.setBackgroundResource(0);
+                    choiceButton.setText("");
+                    prepareVideo(choiceVideos[t], fourWordChoices.get(t), true);
+                }
+                break;
             default:
                 break;
         }
@@ -515,6 +585,9 @@ public class Thailand extends GameActivity {
             case "WORD_IMAGE":
             case "WORD_AUDIO":
                 playActiveWordClip(false);
+                break;
+            case "WORD_VIDEO":
+                playActiveWordVideo(false);
                 break;
         }
         for (int i = 0; i < 3; i++) {
@@ -558,6 +631,7 @@ public class Thailand extends GameActivity {
                     break;
                 case "WORD_IMAGE":
                 case "WORD_AUDIO":
+                case "WORD_VIDEO":
                     refItemText = wordList.stripInstructionCharacters(refWord.wordInLOP);
                     break;
                 default:
@@ -567,10 +641,10 @@ public class Thailand extends GameActivity {
             TextView chosenItem = findViewById(GAME_BUTTONS[b]);
             if (refType.contains("SYLLABLE") && choiceType.contains("WORD")) {
                 chosenItemText = fourWordChoices.get(b).wordInLOP; // don't strip periods
-            } else if (!choiceType.equals("WORD_IMAGE")) {
-                chosenItemText = chosenItem.getText().toString(); // all cases except WORD_IMAGE
+            } else if (!choiceType.equals("WORD_IMAGE") && !choiceType.equals("WORD_VIDEO")) {
+                chosenItemText = chosenItem.getText().toString(); // all cases except WORD_IMAGE and WORD_VIDEO
             } else {
-                chosenItemText = wordList.stripInstructionCharacters(fourWordChoices.get(b).wordInLOP); // when WORD_IMAGE
+                chosenItemText = wordList.stripInstructionCharacters(fourWordChoices.get(b).wordInLOP); // when WORD_IMAGE or WORD_VIDEO
             }
 
             switch (choiceType) {
@@ -586,6 +660,7 @@ public class Thailand extends GameActivity {
                         case "WORD_TEXT":
                         case "WORD_IMAGE":
                         case "WORD_AUDIO":
+                        case "WORD_VIDEO":
                             Tile firstAudibleTileInRefWord = firstAudibleTile(refWord);
                             if (firstAudibleTileInRefWord.text.equals(chosenItemText)) {
                                 correctButtonIndex = b;
@@ -607,6 +682,7 @@ public class Thailand extends GameActivity {
                         case "WORD_TEXT":
                         case "WORD_IMAGE":
                         case "WORD_AUDIO":
+                        case "WORD_VIDEO":
                             Tile firstAudibleTileInRefWord = firstAudibleTile(refWord);
                             if (chosenItemText.equals(firstAudibleTileInRefWord.upper)) {
                                 correctButtonIndex = b;
@@ -618,6 +694,7 @@ public class Thailand extends GameActivity {
                     break;
                 case "WORD_TEXT":
                 case "WORD_IMAGE":
+                case "WORD_VIDEO":
                     ArrayList<Start.Syllable> parsedChosenWordSyllableArray;
                     Tile firstAudibleTileInWordChoice;
                     switch (refType) {
@@ -645,6 +722,7 @@ public class Thailand extends GameActivity {
                         case "WORD_TEXT":
                         case "WORD_IMAGE":
                         case "WORD_AUDIO":
+                        case "WORD_VIDEO":
                             if (refItemText != null && refItemText.equals(chosenItemText)) {
                                 correctButtonIndex = b;
                             }
@@ -708,6 +786,8 @@ public class Thailand extends GameActivity {
                 case "WORD_IMAGE":
                 case "WORD_AUDIO":
                     playGameSoundThenActiveWordClip(true,false);
+                case "WORD_VIDEO":
+                    playGameSoundThenActiveWordVideo(true, false);
             }
 
         } else {
@@ -735,6 +815,8 @@ public class Thailand extends GameActivity {
                     case "WORD_TEXT":
                     case "WORD_IMAGE":
                     case "WORD_AUDIO":
+                        playGameSoundThenActiveWordClip(false,false);
+                    case "WORD_VIDEO":
                         playGameSoundThenActiveWordClip(false,false);
                 }
             }
@@ -767,6 +849,15 @@ public class Thailand extends GameActivity {
             }
         }
 
+        if (choiceType.equals("WORD_VIDEO")) {
+            for (int b = 0; b < choiceVideos.length; b++) {
+                if (b != answerChoiceIndex && choiceVideos[b] != null) {
+                    choiceVideos[b].stopPlayback();
+                    choiceVideos[b].setVisibility(View.INVISIBLE);
+                }
+            }
+        }
+
     }
 
 
@@ -786,6 +877,7 @@ public class Thailand extends GameActivity {
     }
 
     public void onChoiceClick(View view) {
+        if (!view.isClickable()) return; // locked; the long-press listener keeps the view touchable
         respondToSelection(Integer.parseInt((String) view.getTag())); // KP
     }
 
@@ -806,6 +898,9 @@ public class Thailand extends GameActivity {
             case "WORD_IMAGE":
             case "WORD_AUDIO":
                 playActiveWordClip(false);
+                break;
+            case "WORD_VIDEO":
+                playActiveWordVideo(false);
                 break;
         }
 
@@ -917,4 +1012,91 @@ public class Thailand extends GameActivity {
             super.playAudioInstructions(view);
         }
     }
+
+    private void prepareVideo(VideoView view, Start.Word word, boolean previewOnly) {
+        int rawId = getResources().getIdentifier(word.wordInLWC + "_v", "raw", getPackageName());
+        if (view == null || rawId == 0) {
+            if (view != null) view.setVisibility(View.INVISIBLE);
+            return;
+        }
+        view.setVisibility(View.VISIBLE);
+        if (previewOnly) {
+            view.setOnPreparedListener(mp -> {
+                mp.setLooping(false);
+                mp.setVolume(0f, 0f);
+            });
+            view.setOnCompletionListener(mp -> view.seekTo(1)); // back to first frame when done
+        }
+        view.setVideoURI(Uri.parse("android.resource://" + getPackageName() + "/" + rawId));
+        if (previewOnly) {
+            view.seekTo(1); // queued until prepared; displays the first frame
+        }
+    }
+
+    private void playChoicePreview(int index) {
+        for (int i = 0; i < choiceVideos.length; i++) {
+            VideoView v = choiceVideos[i];
+            if (v == null) continue;
+            if (i == index) {
+                v.seekTo(0);
+                v.start();
+            } else if (v.isPlaying()) {
+                v.pause();
+                v.seekTo(1);
+            }
+        }
+    }
+
+    private void chooseRefWord() {
+        int tries = 0;
+        do {
+            chooseWord();
+            tries++;
+        } while (requireVideoRef && !refWord.hasVideo && tries < 500);
+    }
+
+    private void finishReferencePlayback(boolean playFinalSound) {
+        if (playFinalSound) {
+            repeatLocked = false;
+            playCorrectFinalSound();
+        } else {
+            if (repeatLocked) {
+                setAllGameButtonsClickable();
+            }
+            if (uponMastery == 1 || !celebratingNow) {
+                setOptionsRowClickable();
+            }
+        }
+    }
+
+    private void playActiveWordVideo(final boolean playFinalSound) {
+        /*setAllGameButtonsUnclickable();
+        setOptionsRowUnclickable();
+        refVideo.setOnCompletionListener(mp -> finishReferencePlayback(playFinalSound));
+        refVideo.setOnErrorListener((mp, what, extra) -> {
+            finishReferencePlayback(playFinalSound);
+            return true;
+        });*/
+        refVideo.seekTo(0);
+        refVideo.start();
+        finishReferencePlayback(playFinalSound);
+    }
+
+    private void playGameSoundThenActiveWordVideo(boolean correctAnswer, final boolean playFinalSound) {
+        setAllGameButtonsUnclickable();
+        setOptionsRowUnclickable();
+        gameSounds.play(correctAnswer ? correctSoundID : incorrectSoundID, 1.0f, 1.0f, 3, 0, 1.0f);
+        soundSequencer.postDelayed(() -> playActiveWordVideo(playFinalSound), correctSoundDuration);
+    }
+
+    /*private void playVideo(String resourceName) {
+        VideoView video = findViewById(R.id.wordVideo);
+        int rawId = getResources().getIdentifier(resourceName, "raw", getPackageName());
+        if (rawId == 0) {
+            return; // no matching file; decide how to handle (log, fall back to image, etc.)
+        }
+        String path = "android.resource://" + getPackageName() + "/" + rawId;
+        video.setVideoURI(Uri.parse(path));
+        video.start();
+    }*/
 }

@@ -136,21 +136,23 @@
         android:layout_height="0dp"
         android:background="#E91E63"
         android:gravity="center"
+        android:maxLines="1"
         android:onClick="onRefClick"
+        android:padding="2dp"
         android:tag="0"
         android:text="@string/gameTileInFocus"
         android:textColor="#FFFFFF"
-        app:layout_constraintDimensionRatio="1"
+        app:autoSizeMaxTextSize="150sp"
+        app:autoSizeMinTextSize="5sp"
+        app:autoSizeStepGranularity="2sp"
+        app:autoSizeTextType="uniform"
         app:layout_constraintBottom_toTopOf="@+id/horGuidelineRefBottom"
+        app:layout_constraintDimensionRatio="1"
         app:layout_constraintEnd_toStartOf="@+id/verGuidelineRefRight"
+        app:layout_constraintHorizontal_bias="0.497"
         app:layout_constraintStart_toStartOf="@+id/verGuidelineRefLeft"
         app:layout_constraintTop_toTopOf="@+id/horGuidelineRefTop"
-        app:autoSizeTextType="uniform"
-        app:autoSizeMinTextSize="5sp"
-        app:autoSizeMaxTextSize="150sp"
-        app:autoSizeStepGranularity="2sp"
-        android:padding = "2dp"
-        android:maxLines="1"/>
+        app:layout_constraintVertical_bias="0.0" />
 
     <TextView
         android:id="@+id/choice01"
@@ -243,6 +245,71 @@
         app:autoSizeStepGranularity="2sp"
         android:padding = "2dp"
         android:maxLines="1"/>
+
+    <VideoView
+        android:id="@+id/referenceVideo"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintDimensionRatio="1"
+        app:layout_constraintBottom_toTopOf="@+id/horGuidelineRefBottom"
+        app:layout_constraintEnd_toStartOf="@+id/verGuidelineRefRight"
+        app:layout_constraintStart_toStartOf="@+id/verGuidelineRefLeft"
+        app:layout_constraintTop_toTopOf="@+id/horGuidelineRefTop" />
+
+    <VideoView
+        android:id="@+id/choiceVideo01"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/horGuidelineRow1TilesBottom"
+        app:layout_constraintDimensionRatio="1"
+        app:layout_constraintEnd_toStartOf="@+id/verGuidelineCol1TilesRight"
+        app:layout_constraintStart_toStartOf="@+id/verGuidelineTilesLeft"
+        app:layout_constraintTop_toTopOf="@+id/horGuidelineRow1TilesTop" />
+
+    <VideoView
+        android:id="@+id/choiceVideo02"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/horGuidelineRow1TilesBottom"
+        app:layout_constraintDimensionRatio="1"
+        app:layout_constraintEnd_toStartOf="@+id/verGuidelineTilesRight"
+        app:layout_constraintStart_toStartOf="@+id/verGuidelineCol2TilesLeft"
+        app:layout_constraintTop_toTopOf="@+id/horGuidelineRow1TilesTop" />
+
+    <VideoView
+        android:id="@+id/choiceVideo03"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/horGuidelineRow2TilesBottom"
+        app:layout_constraintDimensionRatio="1"
+        app:layout_constraintEnd_toStartOf="@+id/verGuidelineCol1TilesRight"
+        app:layout_constraintStart_toStartOf="@+id/verGuidelineTilesLeft"
+        app:layout_constraintTop_toTopOf="@+id/horGuidelineRow2TilesTop" />
+
+    <VideoView
+        android:id="@+id/choiceVideo04"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/horGuidelineRow2TilesBottom"
+        app:layout_constraintDimensionRatio="1"
+        app:layout_constraintEnd_toStartOf="@+id/verGuidelineTilesRight"
+        app:layout_constraintStart_toStartOf="@+id/verGuidelineCol2TilesLeft"
+        app:layout_constraintTop_toTopOf="@+id/horGuidelineRow2TilesTop" />
 
     <ImageView
         android:id="@+id/gamesHomeImage"
