@@ -25,6 +25,7 @@ import static org.alphatilesapps.alphatiles.Start.*;
 public class India extends GameActivity {
 
     String correctString;
+    boolean matchButtonsCount = false;
 
     private static final int[][] GUIDELINE_MAPPINGS = {
             {R.id.horGuidelineStatusTop, R.dimen.horGuidelineStatusTop},
@@ -193,6 +194,8 @@ public class India extends GameActivity {
             hideInstructionAudioImage();
         }
 
+        matchButtonsCount = Boolean.parseBoolean(Start.settingsList.find("India: add silent tile audio buttons to rows to match longest row"));
+
         visibleGameButtons = GAME_BUTTONS.length;
 
         incorrectAnswersSelected = new ArrayList<>(3);
@@ -231,9 +234,36 @@ public class India extends GameActivity {
         correctString = wordList.stripInstructionCharacters(targetWord.wordInLOP);
         Tile refTile = parsedRefWordTileArray.get(0);
 
-        // 2. Load the prompt tiles into the top area
+        // 2. Decode Challenge Level
+        // 11-13: showImages = true; 21-23: showImages = false
+        // Second digit (1, 2, or 3): wordSelectionMode for returnFourWords
+        int firstDigit = (challengeLevel >= 10) ? (challengeLevel / 10) : (challengeLevel == 2 ? 2 : 1);
+        int secondDigit = (challengeLevel >= 10) ? (challengeLevel % 10) : 1;
+        boolean showImages = (firstDigit == 1);
+        int wordSelectionMode = Math.max(1, Math.min(3, secondDigit));
+
+        // 3. Generate 4 word choices using returnFourWords
+        List<Word> wordChoices = wordList.returnFourWords(refWord, refTile, wordSelectionMode, "WORD_TEXT");
+
+        // Restore refWord to the correct target word globally so game logic doesn't break
+        refWord = targetWord;
+
+        // 4. Load the prompt tiles into the top area
         // Cap the iteration at 6 to prevent an IndexOutOfBoundsException if the fail-safe was tripped
-        int tilesToShow = Math.min(parsedRefWordTileArray.size(), 6);
+        int tilesToShow;
+        if (matchButtonsCount) {
+            int maxSize = parsedRefWordTileArray.size();
+            for (Word w : wordChoices) {
+                int size = Start.tileList.parseWordIntoTiles(w.wordInLOP, w).size();
+                if (size > maxSize) {
+                    maxSize = size;
+                }
+            }
+            tilesToShow = Math.min(maxSize, 6);
+        } else {
+            tilesToShow = Math.min(parsedRefWordTileArray.size(), 6);
+        }
+
         for (int i = 0; i < PROMPT_TILES.length; i++) {
             ImageView promptTile = findViewById(PROMPT_TILES[i]);
             if (i < tilesToShow) {
@@ -245,21 +275,7 @@ public class India extends GameActivity {
             }
         }
 
-        // 3. Decode Challenge Level
-        // 11-13: showImages = true; 21-23: showImages = false
-        // Second digit (1, 2, or 3): wordSelectionMode for returnFourWords
-        int firstDigit = (challengeLevel >= 10) ? (challengeLevel / 10) : (challengeLevel == 2 ? 2 : 1);
-        int secondDigit = (challengeLevel >= 10) ? (challengeLevel % 10) : 1;
-        boolean showImages = (firstDigit == 1);
-        int wordSelectionMode = Math.max(1, Math.min(3, secondDigit));
-
-        // 4. Generate 4 word choices using returnFourWords
-        List<Word> wordChoices = wordList.returnFourWords(refWord, refTile, wordSelectionMode, "WORD_TEXT");
-
-        // Restore refWord to the correct target word globally so game logic doesn't break
-        refWord = targetWord;
-
-        // 6. Populate the 2x2 grid
+        // 5. Populate the 2x2 grid
         for (int i = 0; i < GAME_BUTTONS.length; i++) {
             Word choice = wordChoices.get(i);
             TextView wordText = findViewById(GAME_BUTTONS[i]);

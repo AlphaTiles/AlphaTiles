@@ -480,8 +480,8 @@ public class Senegal extends GameActivity {
                     if (isFinalWord) {
                         repeatLocked = false;
                         setAdvanceArrowToBlue();
+                        recordAttempt(true, wordCount * 2);
                     }
-                    recordAttempt(true, 2);
                 }
             } else {
                 incorrectOnLevel++;

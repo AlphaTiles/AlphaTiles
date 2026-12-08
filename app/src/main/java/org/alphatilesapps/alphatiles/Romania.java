@@ -34,11 +34,9 @@ public class Romania extends GameActivity {
     Start.Word[] groupOfWordsForActiveTile;
     String tileToStartOn;
     String typeOfTileToStartOn;
-    String boldNonIntialFocusTilesTest =  Start.settingsList.find("Bold Non-Initial Focus Tiles");
-    String boldInitialfocusTilesTest = settingsList.find("Bold Initial Focus Tiles");
     // settings to see tiles in focus bolded or not
-    boolean boldNonInitialFocusTiles = Boolean.parseBoolean(boldNonIntialFocusTilesTest); // bold non-initial tiles that are in focus
-    boolean boldInitialFocusTiles = Boolean.parseBoolean(boldInitialfocusTilesTest);     // bold initial tiles that are in focus
+    boolean boldNonInitialFocusTiles; // bold non-initial tiles that are in focus
+    boolean boldInitialFocusTiles;     // bold initial tiles that are in focus
     Start.TileList gameTileList;
     private static final Logger LOGGER = Logger.getLogger(Romania.class.getName());
 
@@ -78,7 +76,15 @@ public class Romania extends GameActivity {
         ActivityLayouts.applyEdgeToEdge(this, R.id.romaniaCL);
         ActivityLayouts.setStatusAndNavColors(this);
 
-        scanSetting = Integer.parseInt(Start.settingsList.find("Game 001 Scan Setting"));
+        String scanSettingTest = Start.settingsList.find("Romania: Scan Setting");
+        if (scanSettingTest.isEmpty()) {
+            scanSettingTest = Start.settingsList.find("Game 001 Scan Setting");
+        }
+        if (!scanSettingTest.isEmpty()) {
+            scanSetting = Integer.parseInt(scanSettingTest);
+        } else {
+            scanSetting = 1; // Default fallback value if neither setting is found
+        }
 
         // tileToStartOn = cumulativeStageBasedTileList.get(0).text;
         // typeOfTileToStartOn = cumulativeStageBasedTileList.get(0).typeOfThisTileInstance;
@@ -87,8 +93,17 @@ public class Romania extends GameActivity {
         String typeOfTileToStartOn = prefs.getString("typeOfLastActiveTileGame001_player" + playerString, this.typeOfTileToStartOn);
 
         // Load bold settings
-        boldNonInitialFocusTiles = prefs.getBoolean("boldNonInitialFocusTiles_player" + playerString, boldNonInitialFocusTiles);
-        boldInitialFocusTiles = prefs.getBoolean("boldInitialFocusTiles_player" + playerString, boldInitialFocusTiles);
+        String boldNonInitialFocusTilesTest = Start.settingsList.find("Apply Bold Yellow to Non-Initial Focus Tiles");
+        if (boldNonInitialFocusTilesTest.isEmpty()) {
+            boldNonInitialFocusTilesTest = Start.settingsList.find("Non-Initial Focus Tiles");
+        }
+        String boldInitialFocusTilesTest = Start.settingsList.find("Apply Bold Yellow to Initial Focus Tiles");
+        if (boldInitialFocusTilesTest.isEmpty()) {
+            boldInitialFocusTilesTest = Start.settingsList.find("Initial Focus Tiles");
+        }
+
+        boldNonInitialFocusTiles = Boolean.parseBoolean(boldNonInitialFocusTilesTest); // bold non-initial tiles that are in focus
+        boldInitialFocusTiles = Boolean.parseBoolean(boldInitialFocusTilesTest);     // bold initial tiles that are in focus
 
         scriptDirection = Start.langInfoList.find("Script direction (LTR or RTL)");
         ImageView backwardArrowImage = (ImageView) findViewById(R.id.backwardArrowImage);
@@ -529,22 +544,4 @@ public class Romania extends GameActivity {
         }
     }
 
-    private void updateBoldSettings() {
-        SharedPreferences.Editor editor = prefs.edit();
-        editor.putBoolean("boldNonInitialFocusTiles_player" + playerString, boldNonInitialFocusTiles);
-        editor.putBoolean("boldInitialFocusTiles_player" + playerString, boldInitialFocusTiles);
-        editor.apply();
-    }
-
-    private void toggleBoldNonInitialFocusTiles() {
-        boldNonInitialFocusTiles = !boldNonInitialFocusTiles;
-        updateBoldSettings();
-        setUpBasedOnGameTile(activeTile);
-    }
-
-    private void toggleBoldInitialFocusTiles() {
-        boldInitialFocusTiles = !boldInitialFocusTiles;
-        updateBoldSettings();
-        setUpBasedOnGameTile(activeTile);
-    }
 }

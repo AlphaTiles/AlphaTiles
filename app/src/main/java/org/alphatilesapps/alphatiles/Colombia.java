@@ -331,15 +331,23 @@ public class Colombia extends GameActivity {
         clickedKeys.clear();
         tilesInBuiltWord.clear();
         chooseWord();
-        ImageView image = (ImageView) findViewById(R.id.wordImage);
-        int resID = getResources().getIdentifier(refWord.wordInLWC, "drawable", getPackageName());
-        image.setImageResource(resID);
 
         if (syllableGame.equals("S")) {
             parsedRefWordSyllableArray = syllableList.parseWordIntoSyllables(refWord); // KP
         } else {
             parsedRefWordTileArray = tileList.parseWordIntoTiles(refWord.wordInLOP, refWord); // KP
         }
+
+        int attempts = 0;
+        while (challengeLevel == 1 && syllableGame.equals("S") && parsedRefWordSyllableArray.size() == 1 && attempts < 100) {
+            chooseWord();
+            parsedRefWordSyllableArray = syllableList.parseWordIntoSyllables(refWord); // KP
+            attempts++;
+        }
+
+        ImageView image = (ImageView) findViewById(R.id.wordImage);
+        int resID = getResources().getIdentifier(refWord.wordInLWC, "drawable", getPackageName());
+        image.setImageResource(resID);
 
         loadKeyboard();
 

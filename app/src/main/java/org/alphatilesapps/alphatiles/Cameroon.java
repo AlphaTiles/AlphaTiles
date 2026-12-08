@@ -11,6 +11,7 @@ import static org.alphatilesapps.alphatiles.Start.wordList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.View;
@@ -27,6 +28,8 @@ import java.util.List;
 import java.util.Random;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.drawable.DrawableCompat;
 
 public class Cameroon extends GameActivity {
     boolean useImage = false;
@@ -216,7 +219,7 @@ public class Cameroon extends GameActivity {
             layout.removeAllViews();
             List<Start.Tile> word = words.get(row);
             for (int col = 0; col < word.size(); col++) {
-                layout.addView(tileButton(word.get(col)));
+                layout.addView(tileButton(word.get(col), row));
             }
         }
 
@@ -367,12 +370,21 @@ public class Cameroon extends GameActivity {
         }
     }
 
-    private ImageView tileButton(Start.Tile tile) {
+    private ImageView tileButton(Start.Tile tile, int row) {
         ImageView view = new ImageView(context);
         LinearLayout.LayoutParams lparams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         view.setLayoutParams(lparams);
         view.setPadding(10, 10, 10, 10);
-        view.setImageResource(R.drawable.zz_click_for_tile_audio_simple);
+        int[] rowColorIndices = {0, 1, 2, 4};
+        int colorInt = Color.parseColor(colorList.get(rowColorIndices[row]));
+        Drawable unwrappedDrawable = ContextCompat.getDrawable(context, R.drawable.zz_click_for_tile_audio_simple);
+        if (unwrappedDrawable != null) {
+            Drawable wrappedDrawable = DrawableCompat.wrap(unwrappedDrawable).mutate();
+            DrawableCompat.setTint(wrappedDrawable, colorInt);
+            view.setImageDrawable(wrappedDrawable);
+        } else {
+            view.setImageResource(R.drawable.zz_click_for_tile_audio_simple);
+        }
         view.setOnClickListener((v) -> {
             setAllGameButtonsUnclickable();
             setOptionsRowUnclickable();
