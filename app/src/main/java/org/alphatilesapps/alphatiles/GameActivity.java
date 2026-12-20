@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.media.MediaPlayer;
 import android.os.Build;
@@ -13,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
@@ -21,6 +23,12 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.constraintlayout.widget.ConstraintSet;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
@@ -37,23 +45,21 @@ import static org.alphatilesapps.alphatiles.Start.colorList;
 import static org.alphatilesapps.alphatiles.Start.differentiatesTileTypes;
 import static org.alphatilesapps.alphatiles.Start.gameList;
 import static org.alphatilesapps.alphatiles.Start.stageCorrespondenceRatio;
+import static org.alphatilesapps.alphatiles.Start.stagesInUse;
 import static org.alphatilesapps.alphatiles.Start.tileAudioIDs;
-import static org.alphatilesapps.alphatiles.Start.tileDurations;
 import static org.alphatilesapps.alphatiles.Start.placeholderCharacter;
 import static org.alphatilesapps.alphatiles.Start.tileHashMap;
 import static org.alphatilesapps.alphatiles.Start.tileList;
 import static org.alphatilesapps.alphatiles.Start.tileStagesLists;
 import static org.alphatilesapps.alphatiles.Start.wordList;
 import static org.alphatilesapps.alphatiles.Start.wordStagesLists;
-import static org.alphatilesapps.alphatiles.Testing.tempSoundPoolSwitch;
 import static org.alphatilesapps.alphatiles.Start.correctFinalSoundID;
 import static org.alphatilesapps.alphatiles.Start.correctSoundDuration;
 import static org.alphatilesapps.alphatiles.Start.correctSoundID;
 import static org.alphatilesapps.alphatiles.Start.gameSounds;
 import static org.alphatilesapps.alphatiles.Start.incorrectSoundID;
 import static org.alphatilesapps.alphatiles.Start.wordAudioIDs;
-import static org.alphatilesapps.alphatiles.Start.after12checkedTrackers;
-
+import static org.alphatilesapps.alphatiles.Start.uponMastery;
 
 public abstract class GameActivity extends AppCompatActivity {
 
@@ -70,12 +76,25 @@ public abstract class GameActivity extends AppCompatActivity {
     int stage = 7;
     String syllableGame;
 
+    int gameColor;
+
     SharedPreferences prefs;
     String uniqueGameLevelPlayerModeStageID;
-    boolean hasChecked12Trackers;
     int points;
     int globalPoints;
-    int trackerCount = 0;
+    int masteryLookBackWindow;
+    int masteryRequiredAccuracy;
+    int masteryMinAttempts;
+
+    ArrayDeque<Integer> recentAttempts = new ArrayDeque<>();
+    int recentAccuracy = 0;
+    int totalAttempts = 0;
+    String savedAttempts;
+
+    int recentCorrectCount = 0;
+    int totalCorrect;
+    boolean masteryAchieved = false;
+    boolean celebratingNow = false;
 
     char studentGrade;
     long levelBegunTime;
@@ -86,6 +105,8 @@ public abstract class GameActivity extends AppCompatActivity {
     Start.WordList cumulativeStageBasedWordList = new Start.WordList();
     Start.TileList previousStagesTileList = new Start.TileList();
     Start.WordList previousStagesWordList = new Start.WordList();
+
+    boolean exclusive = true;
     ArrayList<Start.Tile> parsedRefWordTileArray;
     ArrayList<Start.Syllable> parsedRefWordSyllableArray;
 
@@ -98,11 +119,8 @@ public abstract class GameActivity extends AppCompatActivity {
     boolean repeatLocked = true;
     Handler soundSequencer;
 
-    protected static final int[] TRACKERS = {
-            R.id.tracker01, R.id.tracker02, R.id.tracker03, R.id.tracker04, R.id.tracker05, R.id.tracker06, R.id.tracker07, R.id.tracker08, R.id.tracker09, R.id.tracker10,
-            R.id.tracker11, R.id.tracker12
-
-    };
+    protected ProgressBar attemptsBar;
+    protected ProgressBar accuracyBar;
 
     protected abstract int[] getGameButtons();
 
@@ -113,6 +131,17 @@ public abstract class GameActivity extends AppCompatActivity {
     protected abstract void hideInstructionAudioImage();
 
     private static final Logger LOGGER = Logger.getLogger(GameActivity.class.getName());
+
+    // ===== DEBUG / TESTING OVERRIDE for chooseWord() =====
+    private enum WordOverrideMode {
+        OFF,            // A: normal chooseWord() selection
+        SINGLE_WORD,    // B: always use OVERRIDE_SINGLE_WORD
+        FROM_TEST_LIST  // C: random word from res/raw/aa_testlist.txt
+    }
+
+    private static final WordOverrideMode WORD_OVERRIDE_MODE = WordOverrideMode.OFF; // adjust WordOverrideMOde from OFF to SINGLE_WORD or FROM_TEST_LIST for testing
+    private static final String OVERRIDE_SINGLE_WORD = "duck";       // LWC word used in SINGLE_WORD mode
+    private static final String TEST_LIST_RESOURCE = "aa_testlist"; // res/raw/aa_testlist.txt (no extension)
 
     /*
      * This testing method can be run from onCreate() to make sure each word is parsed correctly into tiles
@@ -172,49 +201,80 @@ public abstract class GameActivity extends AppCompatActivity {
             }
         };
         this.getOnBackPressedDispatcher().addCallback(back);
-        playerNumber = getIntent().getIntExtra("playerNumber", -1);
+
+        celebratingNow = false;
+
+        // Values that define the game's (specific door's) structure; these values vary by game (door) but never change within a game (door)
         challengeLevel = getIntent().getIntExtra("challengeLevel", -1);
-        stage = getIntent().getIntExtra("stage", 7);
+        int stagePlusExclusivity = getIntent().getIntExtra("stage", 71);
+        if (stagePlusExclusivity >= 10) {
+            stage = stagePlusExclusivity / 10;
+            exclusive = ((stagePlusExclusivity % 10) == 0);
+        } else {
+            stage = stagePlusExclusivity;
+        }
         syllableGame = getIntent().getStringExtra("syllableGame");
         gameNumber = getIntent().getIntExtra("gameNumber", 0);
         country = getIntent().getStringExtra("country");
+        masteryLookBackWindow = getIntent().getIntExtra("masteryLookBackWindow", 20);
+        masteryRequiredAccuracy = getIntent().getIntExtra("masteryRequiredAccuracy", 90);
+        masteryMinAttempts = getIntent().getIntExtra("masteryMinAttempts", 20);
+
+        // Values that persist for a player across all games
+        playerNumber = getIntent().getIntExtra("playerNumber", -1);
         playerString = Util.returnPlayerStringToAppend(playerNumber);
         studentGrade = getIntent().getCharExtra("studentGrade", '0');
 
+        // Values that track the player's performance
         prefs = getSharedPreferences(ChoosePlayer.SHARED_PREFS, MODE_PRIVATE);
         className = getClass().getName();
         uniqueGameLevelPlayerModeStageID = className + challengeLevel + playerString + syllableGame + stage;
-        trackerCount = prefs.getInt(uniqueGameLevelPlayerModeStageID + "_trackerCount", 0);
-        hasChecked12Trackers = prefs.getBoolean(uniqueGameLevelPlayerModeStageID + "_hasChecked12Trackers", false);
         points = prefs.getInt(uniqueGameLevelPlayerModeStageID + "_points", 0);
         globalPoints = prefs.getInt(playerString + "_globalPoints", 0);
+        totalAttempts = prefs.getInt(uniqueGameLevelPlayerModeStageID + "_totalAttempts", 0);
+        savedAttempts = prefs.getString(uniqueGameLevelPlayerModeStageID + "_savedAttempts","");
+        totalCorrect = prefs.getInt(uniqueGameLevelPlayerModeStageID + "_totalCorrect", 0);
+        masteryAchieved = prefs.getBoolean(uniqueGameLevelPlayerModeStageID + "_masteryAchieved", false);
+
+        deserializeRecentAttempts();
+
+        recentCorrectCount = 0;
+
+        for (int value : recentAttempts) {
+            recentCorrectCount += value;
+        }
+
+        calculateRecentAccuracy();
 
         cumulativeStageBasedTileList.addAll(Start.SAD);
-        for(int s=0; s<stage; s++){
-            for(Start.Tile tile : tileStagesLists.get(s)){
-                if(!SILENT_PRELIMINARY_TILES.contains(tile)){
+        for (int s = 0; s < stage; s++) {
+            for (Start.Tile tile : tileStagesLists.get(s)) {
+                if (!SILENT_PRELIMINARY_TILES.contains(tile)) {
                     cumulativeStageBasedTileList.add(tile);
                 }
             }
             cumulativeStageBasedWordList.addAll(wordStagesLists.get(s));
         }
+        sortTilesCanonical(cumulativeStageBasedTileList);
+        sortWordsCanonical(cumulativeStageBasedWordList);
 
         previousStagesTileList.addAll(Start.SAD);
-        for(int s=0; s<(stage-1); s++){
-            for(Start.Tile tile : tileStagesLists.get(s)){
-                if(!SILENT_PRELIMINARY_TILES.contains(tile)){
+        for (int s = 0; s < (stage - 1); s++) {
+            for (Start.Tile tile : tileStagesLists.get(s)) {
+                if (!SILENT_PRELIMINARY_TILES.contains(tile)) {
                     previousStagesTileList.add(tile);
                 }
             }
             previousStagesWordList.addAll(wordStagesLists.get(s));
         }
+        sortTilesCanonical(previousStagesTileList);
+        sortWordsCanonical(previousStagesWordList);
 
         if (scriptDirection.equals("RTL")) {
             forceRTLIfSupported();
         } else {
             forceLTRIfSupported();
         }
-        this.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         // testParsingAndCombining(); // Helpful runtime check for complex tile parsing
         super.onCreate(state);
 
@@ -254,180 +314,267 @@ public abstract class GameActivity extends AppCompatActivity {
 
     }
 
-    protected void updatePointsAndTrackers(int pointsIncrease) {
-        setOptionsRowUnclickable();
-        setAllGameButtonsUnclickable();
-        // Update global points and game points gem
-        globalPoints+=pointsIncrease;
-        points+=pointsIncrease;
-        TextView pointsEarned = findViewById(R.id.pointsTextView);
-        pointsEarned.setText(String.valueOf(points));
+        protected void recordAttempt(boolean correct, int pointsIncrease) {
 
-        TextView gameNumberBox = findViewById(R.id.gameNumberView);
-        gameNumberBox.setText(String.valueOf(gameNumber));
-        int gameColor = Color.parseColor(colorList.get(Integer.parseInt(gameList.get(gameNumber-1).color)));
-        gameNumberBox.setBackgroundColor(gameColor);
-        pointsEarned.setBackgroundColor(gameColor);
-        TextView challengeLevelBox = findViewById(R.id.challengeLevelView);
+            totalAttempts++;
+            int result = correct ? 1 : 0;
+            recentAttempts.addLast(result);
 
-        int displayedChallengeLevel;
-        if (gameList.get(gameNumber-1).country.equals("Thailand")) {
-            displayedChallengeLevel = challengeLevel / 100;
-        }
-        else {
-            displayedChallengeLevel = challengeLevel;
-        }
-        if (gameList.get(gameNumber-1).country.equals("Brazil") && challengeLevel > 3 && challengeLevel != 7) {
-            displayedChallengeLevel = displayedChallengeLevel - 3;
-        }
-        if (gameList.get(gameNumber-1).country.equals("Georgia") && challengeLevel > 6) {
-            displayedChallengeLevel = displayedChallengeLevel - 6;
-        }
-        challengeLevelBox.setText(String.valueOf(displayedChallengeLevel));
+            if (correct) {
+                globalPoints += pointsIncrease; // points across all games for this player
+                points += pointsIncrease; // points in this game-level combo for this player
+                totalCorrect ++; // total right answers across all games for this player
+                recentCorrectCount += result;
 
-        // Update tracker icons
-        for (int t = 0; t < TRACKERS.length; t++) {
-            ImageView tracker = findViewById(TRACKERS[t]);
-            if (t < trackerCount) {
-                int resID = getResources().getIdentifier("zz_complete", "drawable", getPackageName());
-                tracker.setImageResource(resID);
-            } else {
-                int resID2 = getResources().getIdentifier("zz_incomplete", "drawable", getPackageName());
-                tracker.setImageResource(resID2);
+                SharedPreferences.Editor editor = prefs.edit();
+                editor.putInt(uniqueGameLevelPlayerModeStageID + "_points", points);
+                editor.putInt(playerString + "_globalPoints", globalPoints);
+                editor.putInt(uniqueGameLevelPlayerModeStageID + "_totalCorrect", totalCorrect);
+                editor.apply();
             }
-        }
-
-        if (pointsIncrease > 0){ // Check whether 12 trackers were checked and how to proceed based on settings
-            trackerCount++;
-
-            if (trackerCount >= 12) {
-                hasChecked12Trackers = true;
+            if (recentAttempts.size() > masteryLookBackWindow) {
+                int removed = recentAttempts.removeFirst(); //
+                recentCorrectCount -= removed; // subtracts zero if removing incorrect answer, subtracts 1 if removing correct answer
             }
-
+            updateView();
+            ifMasteryThenWhat(); // only relevant for correct answers, but want recent update and updateView() before evaluating mastery
             SharedPreferences.Editor editor = prefs.edit();
-            editor.putInt(uniqueGameLevelPlayerModeStageID + "_points", points);
+            editor.putInt(uniqueGameLevelPlayerModeStageID + "_totalAttempts",totalAttempts);
+            editor.putInt(uniqueGameLevelPlayerModeStageID + "_recentCorrectCount",recentCorrectCount);
+            editor.putBoolean(uniqueGameLevelPlayerModeStageID + "_masteryAchieved",masteryAchieved);
+            editor.putString(uniqueGameLevelPlayerModeStageID + "_savedAttempts",serializeRecentAttempts());
             editor.apply();
-            editor.putBoolean(uniqueGameLevelPlayerModeStageID + "_hasChecked12Trackers",
-                    hasChecked12Trackers);
-            editor.apply();
-            editor.putInt(uniqueGameLevelPlayerModeStageID + "_trackerCount", trackerCount);
-            editor.apply();
-            editor.putInt(playerString + "_globalPoints", globalPoints);
-            editor.apply();
+        }
 
-            // Update tracker icons
-            for (int t = 0; t < TRACKERS.length; t++) {
-                ImageView tracker = findViewById(TRACKERS[t]);
-                if (t < trackerCount) {
-                    int resID = getResources().getIdentifier("zz_complete", "drawable", getPackageName());
-                    tracker.setImageResource(resID);
-                } else {
-                    int resID2 = getResources().getIdentifier("zz_incomplete", "drawable", getPackageName());
-                    tracker.setImageResource(resID2);
-                }
-            }
-            // LM
-            // after12CheckedTrackers option 1: nothing happens; players keep playing even after checking all 12 trackers
-            // after12CheckedTrackers option 2: app returns players to Earth after checking all 12 trackers. They can get back in. Will return to Earth again after another 12 correct answers.
-            if (trackerCount > 0 && trackerCount % 12 == 0 && after12checkedTrackers == 2){
-                soundSequencer.postDelayed(new Runnable() {
-                    public void run() {
-                        Intent intent = getIntent();
-                        intent.setClass(context, Earth.class); // so we retain the Extras
-                        startActivity(intent);
-                        finish();
-                    }
-                }, correctSoundDuration);
+        protected void updateView() {
 
+            TextView pointsEarned = findViewById(R.id.pointsTextView);
+            pointsEarned.setText(String.valueOf(points));
+
+            calculateRecentAccuracy();
+            updateProgressBars();
+
+        }
+        protected void setUpInitialView() {
+            // @ToDo - once working correctly, this needs to be added to all games
+
+            TextView gameNumberBox = findViewById(R.id.gameNumberView);
+            gameNumberBox.setText(String.valueOf(gameNumber));
+            gameColor = Color.parseColor(colorList.get(Integer.parseInt(gameList.get(gameNumber - 1).color)));
+            gameNumberBox.setBackgroundColor(gameColor);
+            TextView pointsEarned = findViewById(R.id.pointsTextView);
+            pointsEarned.setBackgroundColor(gameColor);
+            TextView stageNumber = findViewById(R.id.stageLevelView);
+            if (stagesInUse > 1) {
+                stageNumber.setText(String.valueOf(stage)); // use stage number when more than one stage is in use
+            } else {
+                stageNumber.setText(String.valueOf("★")); // when stages isn't being used (when all words = stage 1), set to star
             }
-            // after12CheckedTrackers option 3: app displays celebration screen and moves on to the next unchecked game after checking all 12 trackers.
-            if (trackerCount > 0 && trackerCount % 12 == 0 && after12checkedTrackers == 3) {
+
+            if (country.equals("Romania") || country.equals("Sudan") || country.equals("Malaysia") || country.equals("Iraq") || country.equals("Indonesia")) {
+            } else {
+                TextView challengeLevelBox = findViewById(R.id.challengeLevelView);
+                int displayedChallengeLevel = Util.getDisplayedChallengeLevel(gameList.get(gameNumber - 1).country, challengeLevel);
+                challengeLevelBox.setText(String.valueOf(displayedChallengeLevel));
+            }
+        }
+         protected void calculateRecentAccuracy() {
+             if (recentAttempts.size() == 0) {
+                     recentAccuracy = 0;
+                     return;
+             }
+             recentAccuracy = (recentCorrectCount * 100) / recentAttempts.size();
+        }
+
+        protected void updateProgressBars() {
+
+            attemptsBar = findViewById(R.id.attemptsBar);
+            accuracyBar = findViewById(R.id.accuracyBar);
+
+            if (attemptsBar == null || accuracyBar == null) {
+                return;
+            }
+
+            int baseColor = (gameColor != 0) ? gameColor : Color.BLACK;
+
+            attemptsBar = findViewById(R.id.attemptsBar);
+            accuracyBar = findViewById(R.id.accuracyBar);
+
+            // Accuracy: yellow when under threshold reached, then game color
+            int attemptsProgress = Math.min(totalAttempts, masteryMinAttempts);
+            int attemptsPercent = (attemptsProgress * 100) / masteryMinAttempts;
+
+            int attemptsColor;
+            if (totalAttempts >= masteryMinAttempts) {
+                attemptsColor = baseColor;
+            } else {
+                attemptsColor = Color.YELLOW;
+            }
+
+            attemptsBar.setProgress(attemptsPercent);
+            attemptsBar.setProgressTintList(ColorStateList.valueOf(attemptsColor));
+
+            // Accuracy: yellow when under required accuracy, green when at/over required accuracy
+            int accuracyColor;
+            if (recentAccuracy >= masteryRequiredAccuracy) {
+                accuracyColor = baseColor;
+            } else {
+                accuracyColor = Color.YELLOW;
+            }
+            accuracyBar.setProgress(recentAccuracy);
+            accuracyBar.setProgressTintList(ColorStateList.valueOf(accuracyColor));
+
+        }
+        protected void ifMasteryThenWhat() {
+
+            if (totalAttempts >= masteryMinAttempts && recentAccuracy >= masteryRequiredAccuracy && !masteryAchieved) {
+
+                masteryAchieved = true;
+                celebratingNow = true;
+
                 setOptionsRowUnclickable();
                 setAllGameButtonsUnclickable();
-                soundSequencer.postDelayed(new Runnable() {
-                    public void run() {
-                        // Show celebration screen
-                        Intent intent = getIntent();
-                        intent.setClass(context, Celebration.class);
-                        startActivity(intent);
-                        finish();
-                    }
-                }, correctSoundDuration + 1800);
 
-                // Then switch to next uncompleted game after 4 seconds
-                Timer nextScreenTimer = new Timer();
-                nextScreenTimer.schedule(new TimerTask() {
-                    @Override
-                    public void run() {
-                        // Select and go to the next unfinished game to play
-                        // If the game with gameNumber (gameNumber+1) has not checked all 12 trackers, go to it. If not, keep looking for one like this.
-                        Intent intent = getIntent(); //gets intent that launched the current activity
-                        String project = "org.alphatilesapps.alphatiles.";
-                        boolean foundNextUncompletedGame = false;
-                        int repeat = 0;
+                // LM >>> AH
+                // uponMastery option 1:
+                // Nothing happens; player keeps playing indefinitely
 
-                        while (foundNextUncompletedGame == false && repeat < gameList.size()) {
-                            // Get the info about the next game
-                            gameNumber = gameNumber + 1;
-                            if (gameNumber - 1 < gameList.size()) {
-                                challengeLevel = Integer.parseInt(gameList.get(gameNumber - 1).level);
-                                if (gameList.get(gameNumber-1).stage.equals("-")) {
-                                    stage = 1;
-                                } else {
-                                    stage = Integer.parseInt(gameList.get(gameNumber - 1).stage);
-                                }
-                                syllableGame = gameList.get(gameNumber - 1).mode;
-                                country = gameList.get(gameNumber - 1).country;
-                            } else {
-                                gameNumber = 1;
-                                challengeLevel = Integer.parseInt(gameList.get(0).level);
-                                if (gameList.get(0).stage.equals("-")) {
-                                    stage = 1;
-                                } else {
-                                    stage = Integer.parseInt(gameList.get(0).stage);
-                                }
-                                syllableGame = gameList.get(0).mode;
-                                country = gameList.get(0).country;
-                            }
-                            String activityClass = project + country;
+                // uponMastery option 2:
+                // App returns player to Earth (player can re-enter game and will be returned to Earth again reaching mastery again)
+                if (masteryAchieved && uponMastery == 2){
 
-                            try {
-                                intent.setClass(context, Class.forName(activityClass));
-                            } catch (ClassNotFoundException e) {
-                                e.printStackTrace();
-                            }
-                            String nextUniqueGameLevelPlayerModeStageID = activityClass + challengeLevel + playerString + syllableGame + stage;
-                            hasChecked12Trackers = prefs.getBoolean(nextUniqueGameLevelPlayerModeStageID + "_hasChecked12Trackers", false);
-
-                            if (!hasChecked12Trackers) {
-                                foundNextUncompletedGame = true;
-                                SharedPreferences.Editor editor = prefs.edit();
-                                editor.putInt(playerString + "_globalPoints", globalPoints);
-                                editor.apply();
-                                intent.putExtra("challengeLevel", challengeLevel);
-                                intent.putExtra("stage", stage);
-                                intent.putExtra("syllableGame", syllableGame);
-                                intent.putExtra("gameNumber", gameNumber);
-                                intent.putExtra("country", country);
-                                startActivity(intent);
-                                finish();
-                            } else {
-                                //keep looping
-                            }
-                            repeat++;
-                        }
-
-                        // If it's looped through all of the games and they're all complete, return to Earth
-                        if (!foundNextUncompletedGame) {
+                    soundSequencer.postDelayed(new Runnable() {
+                        public void run() {
+                            Intent intent = getIntent();
                             intent.setClass(context, Earth.class); // so we retain the Extras
                             startActivity(intent);
                             finish();
                         }
-                    }
-                }, 4500);
-            }
+                    }, correctSoundDuration);
+
+                }
+                // uponMastery option 3: app displays celebration screen and moves on to the next game where mastery has not been shown yet
+                if (masteryAchieved && uponMastery == 3) {
+
+                    setOptionsRowUnclickable();
+                    setAllGameButtonsUnclickable();
+                    soundSequencer.postDelayed(new Runnable() {
+                        public void run() {
+                            // Show celebration screen
+                            Intent intent = getIntent();
+                            intent.setClass(context, Celebration.class);
+                            startActivity(intent);
+                            finish();
+                        }
+                    }, correctSoundDuration + 1800);
+
+                    // Then switch to next uncompleted game after 4 seconds
+                    Timer nextScreenTimer = new Timer();
+                    nextScreenTimer.schedule(new TimerTask() {
+                        @Override
+                        public void run() {
+                            // Select and go to the next unfinished game to play
+                            // If the game with gameNumber (gameNumber+1) has not been mastered, go to it. If mastered, check the next gameNumber
+                            Intent intent = getIntent(); //gets intent that launched the current activity
+                            String project = "org.alphatilesapps.alphatiles.";
+                            boolean foundNextUncompletedGame = false;
+                            int repeat = 0;
+
+                            while (!foundNextUncompletedGame && repeat < gameList.size()) {
+                                // Get the info about the next game
+
+                                gameNumber = gameNumber + 1;
+                                if (gameNumber - 1 < gameList.size()) {
+                                    challengeLevel = Integer.parseInt(gameList.get(gameNumber - 1).level);
+                                    if (gameList.get(gameNumber-1).stage.equals("-")) {
+                                        stage = 1;
+                                    } else {
+                                        stage = Integer.parseInt(gameList.get(gameNumber - 1).stage);
+                                    }
+                                    syllableGame = gameList.get(gameNumber - 1).mode;
+                                    country = gameList.get(gameNumber - 1).country;
+                                } else {
+                                    gameNumber = 1;
+                                    challengeLevel = Integer.parseInt(gameList.get(0).level);
+                                    if (gameList.get(0).stage.equals("-")) {
+                                        stage = 1;
+                                    } else {
+                                        stage = Integer.parseInt(gameList.get(0).stage);
+                                    }
+                                    syllableGame = gameList.get(0).mode;
+                                    country = gameList.get(0).country;
+                                }
+                                String activityClass = project + country;
+
+                                try {
+                                    intent.setClass(context, Class.forName(activityClass));
+                                } catch (ClassNotFoundException e) {
+                                    e.printStackTrace();
+                                }
+
+                                prefs = getSharedPreferences(ChoosePlayer.SHARED_PREFS, MODE_PRIVATE);
+                                uniqueGameLevelPlayerModeStageID = activityClass + challengeLevel + playerString + syllableGame + stage;
+                                masteryAchieved = prefs.getBoolean(uniqueGameLevelPlayerModeStageID + "_masteryAchieved", false);
+
+                                if (!masteryAchieved) {
+                                    foundNextUncompletedGame = true;
+                                    SharedPreferences.Editor editor = prefs.edit();
+                                    editor.putInt(playerString + "_globalPoints", globalPoints);
+                                    editor.apply();
+                                    intent.putExtra("challengeLevel", challengeLevel);
+                                    intent.putExtra("stage", stage);
+                                    intent.putExtra("syllableGame", syllableGame);
+                                    intent.putExtra("gameNumber", gameNumber);
+                                    intent.putExtra("country", country);
+                                    intent.putExtra("masteryLookBackWindow", masteryLookBackWindow);
+                                    intent.putExtra("masteryRequiredAccuracy", masteryRequiredAccuracy);
+                                    intent.putExtra("masteryMinAttempts", masteryMinAttempts);
+                                    // @ToDo Move grade from Earth to GameActivity?
+                                    // intent.putExtra("studentGrade", grade);
+                                    startActivity(intent);
+                                    finish();
+                                } else {
+                                    //keep looping
+                                }
+                                repeat++;
+                            }
+
+                            // If it's looped through all of the games and they're all complete, return to Earth
+                            if (!foundNextUncompletedGame) {
+
+                                intent.setClass(context, Earth.class); // so we retain the Extras
+                                startActivity(intent);
+                                finish();
+                            }
+                        }
+                    }, 4500);
+                }
+
         }
+
     }
+
+     protected String serializeRecentAttempts() {
+
+        StringBuilder sb = new StringBuilder();
+        for (int value : recentAttempts) {
+            sb.append(value);
+        }
+
+    return sb.toString();
+
+    }
+
+    protected void deserializeRecentAttempts() {
+
+    recentAttempts.clear();
+
+        for (char c : savedAttempts.toCharArray()) {
+
+        recentAttempts.addLast(
+                c == '1' ? 1 : 0);
+    }
+}
 
     protected void chooseWord() {
         boolean freshWord = false;
@@ -516,8 +663,6 @@ public abstract class GameActivity extends AppCompatActivity {
                 }
             }
 
-            // LOGGER.info("chooseWord: candidate=" + refWord.wordInLOP);
-
             // If this word isn't one of the X previously tested words, we're good
             // Assume a pool of 12 "last words", but if Stage 1 is smaller than 12,
             // use the number of words in Stage 1 less  1 so we always have a word).
@@ -533,7 +678,72 @@ public abstract class GameActivity extends AppCompatActivity {
                 freshWord = false;
             }
         }
+        applyTestingOverride();
     }
+
+    /**
+     * DEBUG / TESTING: optionally replaces the word chosen by chooseWord().
+     * See WORD_OVERRIDE_MODE. Leaves refWord untouched if the override is off or fails.
+     */
+    private void applyTestingOverride() {
+
+        String forcedWordLWC;
+
+        switch (WORD_OVERRIDE_MODE) {
+            case SINGLE_WORD:
+                forcedWordLWC = OVERRIDE_SINGLE_WORD;
+                break;
+            case FROM_TEST_LIST:
+                forcedWordLWC = pickRandomWordFromTestList();
+                break;
+            case OFF:
+            default:
+                return;
+        }
+
+        if (forcedWordLWC == null || forcedWordLWC.isEmpty()) {
+            LOGGER.warning("chooseWord override " + WORD_OVERRIDE_MODE + " produced no word; using normal selection");
+            return;
+        }
+
+        Start.Word forcedWord = Start.lwcWordHashMap.get(forcedWordLWC);
+        if (forcedWord == null) {
+            LOGGER.warning("chooseWord override word '" + forcedWordLWC + "' not in lwcWordHashMap; using normal selection");
+            return;
+        }
+
+        refWord = forcedWord;
+        LOGGER.info("chooseWord override (" + WORD_OVERRIDE_MODE + "): " + refWord.wordInLWC);
+    }
+
+    /** Reads aa_testlist.txt from this build variant's res/raw and returns one random entry, or null. */
+    private String pickRandomWordFromTestList() {
+        int resId = getResources().getIdentifier(TEST_LIST_RESOURCE, "raw", getPackageName());
+        if (resId == 0) {
+            LOGGER.warning(TEST_LIST_RESOURCE + ".txt not found in this build variant");
+            return null;
+        }
+
+        List<String> words = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(getResources().openRawResource(resId), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (!line.isEmpty()) {
+                    words.add(line);
+                }
+            }
+        } catch (IOException e) {
+            LOGGER.warning("Error reading " + TEST_LIST_RESOURCE + ".txt: " + e.getMessage());
+            return null;
+        }
+        if (words.isEmpty()) {
+            return null;
+        }
+        return words.get(new Random().nextInt(words.size())); // 0 .. size-1
+    }
+
     protected void setAllGameButtonsUnclickable() {
         for (int t = 0; t < visibleGameButtons; t++) {
             TextView gameTile = findViewById(getGameButtons()[t]);
@@ -549,31 +759,21 @@ public abstract class GameActivity extends AppCompatActivity {
     }
 
     protected void setOptionsRowUnclickable() {
-        ImageView wordImage = findViewById(R.id.wordImage);
+        ImageView wordImage = findViewById(R.id.wordImage); // note that wordImage is not part of the options row!! :(
         if (wordImage != null)
             wordImage.setClickable(false);
-        if (getWordImages() != null)
-            for (int i = 0; i < 4; i++) {
-                wordImage = findViewById(getWordImages()[i]);
-                wordImage.setClickable(false);
-            }
-        if (!gameList.get(gameNumber-1).country.equals("Romania")&&!gameList.get(gameNumber-1).country.equals("Sudan")&&!gameList.get(gameNumber-1).country.equals("Malaysia")) {
+        if (!gameList.get(gameNumber-1).country.equals("Romania")&&!gameList.get(gameNumber-1).country.equals("Sudan")&&!gameList.get(gameNumber-1).country.equals("Malaysia")&&!gameList.get(gameNumber-1).country.equals("Indonesia")) {
             ImageView repeatImage = findViewById(R.id.repeatImage);
             repeatImage.setClickable(false);
         }
     }
 
     protected void setOptionsRowClickable() {
-        ImageView wordImage = findViewById(R.id.wordImage);
+        ImageView wordImage = findViewById(R.id.wordImage); // note that wordImage is not part of the options row!! :(
         ImageView gamesHomeImage = findViewById(R.id.gamesHomeImage);
         gamesHomeImage.setClickable(true);
         if (wordImage != null)
             wordImage.setClickable(true);
-        if (getWordImages() != null)
-            for (int i = 0; i < 4; i++) {
-                wordImage = findViewById(getWordImages()[i]);
-                wordImage.setClickable(true);
-            }
         if (!gameList.get(gameNumber-1).country.equals("Romania")&&!gameList.get(gameNumber-1).country.equals("Sudan")&&!gameList.get(gameNumber-1).country.equals("Malaysia")) {
             ImageView repeatImage = findViewById(R.id.repeatImage);
             repeatImage.setClickable(true);
@@ -606,13 +806,7 @@ public abstract class GameActivity extends AppCompatActivity {
     }
 
     protected void playActiveWordClip(final boolean playFinalSound) {
-        if (tempSoundPoolSwitch) {
-            playActiveWordClip1(playFinalSound);    //SoundPool
-        } else
-            playActiveWordClip0(playFinalSound);    //MediaPlayer
-    }
 
-    protected void playActiveWordClip1(final boolean playFinalSound) {
         setAllGameButtonsUnclickable();
         setOptionsRowUnclickable();
 
@@ -622,23 +816,14 @@ public abstract class GameActivity extends AppCompatActivity {
         soundSequencer.postDelayed(new Runnable() {
             public void run() {
                 if (playFinalSound) {
-                    updatePointsAndTrackers(0);
+                    // Removing recordAttempt (updatePointsAndTrackers), as already run during onCreate, playAgain and recordAttempt
                     repeatLocked = false;
                     playCorrectFinalSound();
                 } else {
                     if (repeatLocked) {
                         setAllGameButtonsClickable();
                     }
-                    if (after12checkedTrackers == 1){
-                        setOptionsRowClickable();
-                        // JP: In setting 1, the player can always keep advancing to the next tile/word/image
-                    }
-                    else if (trackerCount >0 && trackerCount % 12 != 0) {
-                        setOptionsRowClickable();
-                        // Otherwise, updatePointsAndTrackers will set it clickable only after
-                        // the player returns to earth (2) or sees the celebration screen (3)
-                    }
-                    else if (trackerCount == 0){
+                    if (uponMastery == 1 || !celebratingNow){
                         setOptionsRowClickable();
                     }
                 }
@@ -646,77 +831,30 @@ public abstract class GameActivity extends AppCompatActivity {
         }, refWord.duration);
     }
 
-    protected void playActiveWordClip0(final boolean playFinalSound) {
-        setAllGameButtonsUnclickable();
-        setOptionsRowUnclickable();
-        int resID = getResources().getIdentifier(refWord.wordInLWC, "raw", getPackageName());
-        final MediaPlayer mp1 = MediaPlayer.create(this, resID);
-        mediaPlayerIsPlaying = true;
-        //mp1.start();
-        mp1.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-            @Override
-            public void onCompletion(MediaPlayer mp1) {
-                mpCompletion(mp1, playFinalSound);
-            }
-        });
-        mp1.start();
-    }
+    protected void playGameSoundThenActiveWordClip(boolean correctAnswer, final boolean playFinalSound) {
 
-    protected void playCorrectSoundThenActiveWordClip(final boolean playFinalSound) {
-        if (tempSoundPoolSwitch)
-            playCorrectSoundThenActiveWordClip1(playFinalSound);
-        else
-            playCorrectSoundThenActiveWordClip0(playFinalSound);
-    }
-
-    protected void playCorrectSoundThenActiveWordClip1(final boolean playFinalSound) {
         setAllGameButtonsUnclickable();
         setOptionsRowUnclickable();
 
-        gameSounds.play(correctSoundID, 1.0f, 1.0f, 3, 0, 1.0f);
+        if (correctAnswer) {
+            gameSounds.play(correctSoundID, 1.0f, 1.0f, 3, 0, 1.0f);
+        } else {
+            gameSounds.play(incorrectSoundID, 1.0f, 1.0f, 3, 0, 1.0f);
+        }
 
         soundSequencer.postDelayed(new Runnable() {
             public void run() {
                 setAllGameButtonsClickable();
-                if (after12checkedTrackers == 1){
+                if (uponMastery == 1 || !celebratingNow){
                     setOptionsRowClickable();
-                    //JP: In setting 1, the player can always keep advancing to the next tile/word/image
-                }
-                else if (trackerCount >0 && trackerCount % 12 != 0) {
-                    setOptionsRowClickable();
-                    // Otherwise, updatePointsAndTrackers will set it clickable only after
-                    // the player returns to earth (2) or sees the celebration screen (3)
                 }
                 playActiveWordClip(playFinalSound);
             }
         }, correctSoundDuration);
     }
 
-
-    protected void playCorrectSoundThenActiveWordClip0(final boolean playFinalSound) {
-        setAllGameButtonsUnclickable();
-        setOptionsRowUnclickable();
-        MediaPlayer mp2 = MediaPlayer.create(this, R.raw.zz_correct);
-        mediaPlayerIsPlaying = true;
-        mp2.start();
-        mp2.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-            @Override
-            public void onCompletion(MediaPlayer mp2) {
-                mp2.reset(); //JP: fixed "mediaplayer went away with unhandled events" issue
-                mp2.release();
-                playActiveWordClip(playFinalSound);
-            }
-        });
-    }
-
     protected void playIncorrectSound() {
-        if (tempSoundPoolSwitch)
-            playIncorrectSound1();
-        else
-            playIncorrectSound0();
-    }
 
-    protected void playIncorrectSound1() {
         setAllGameButtonsUnclickable();
         setOptionsRowUnclickable();
         gameSounds.play(incorrectSoundID, 1.0f, 1.0f, 3, 0, 1.0f);
@@ -724,63 +862,15 @@ public abstract class GameActivity extends AppCompatActivity {
         setOptionsRowClickable();
     }
 
-    protected void playIncorrectSound0() {
-        setAllGameButtonsUnclickable();
-        setOptionsRowUnclickable();
-        mp3 = MediaPlayer.create(this, R.raw.zz_incorrect);
-        mediaPlayerIsPlaying = true;
-        mp3.start();
-        mp3.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-            @Override
-            public void onCompletion(MediaPlayer mp3) {
-                mediaPlayerIsPlaying = false;
-                setAllGameButtonsClickable();
-                setOptionsRowClickable();
-                mp3.reset(); //JP
-                mp3.release();
-            }
-        });
-    }
-
     protected void playCorrectFinalSound() {
-        if (tempSoundPoolSwitch)
-            playCorrectFinalSound1();
-        else
-            playCorrectFinalSound0();
-    }
 
-    protected void playCorrectFinalSound1() {
         setAllGameButtonsUnclickable();
         setOptionsRowUnclickable();
         gameSounds.play(correctFinalSoundID, 1.0f, 1.0f, 1, 0, 1.0f);
         setAllGameButtonsClickable();
-        if (after12checkedTrackers == 1){
+        if (uponMastery == 1 || !celebratingNow){
             setOptionsRowClickable();
-            // JP: In setting 1, the player can always keep advancing to the next tile/word/image
         }
-        else if (trackerCount >0 && trackerCount % 12 != 0) {
-            setOptionsRowClickable();
-            // Otherwise, updatePointsAndTrackers will set it clickable only after
-            // the player returns to earth (2) or sees the celebration screen (3)
-        }
-    }
-
-    protected void playCorrectFinalSound0() {
-        setAllGameButtonsUnclickable();
-        setOptionsRowUnclickable();
-        mediaPlayerIsPlaying = true;
-        mp3 = MediaPlayer.create(this, R.raw.zz_correct_final);
-        mp3.start();
-        mp3.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-            @Override
-            public void onCompletion(MediaPlayer mp3) {
-                mediaPlayerIsPlaying = false;
-                setAllGameButtonsClickable();
-                setOptionsRowClickable();
-                mp3.reset(); //JP
-                mp3.release();
-            }
-        });
     }
 
     public void playAudioInstructions(View view) {
@@ -816,11 +906,7 @@ public abstract class GameActivity extends AppCompatActivity {
 
         setAllGameButtonsUnclickable();
         setOptionsRowUnclickable();
-        if(!tempSoundPoolSwitch) {
-            playTileAudio(playFinalSound, tileAudioNumber(tile), -1);
-        } else {
-            playTileAudio(playFinalSound, tileAudioNumber(tile), tileDurations.get(tile.audioForThisTileType));
-        }
+        playTileAudio(playFinalSound, tileAudioNumber(tile), -1);
     }
 
     protected boolean isReadyToPlayTileAudio() {
@@ -833,16 +919,8 @@ public abstract class GameActivity extends AppCompatActivity {
 
     protected boolean tileShouldPlayAudio(Start.Tile tile) {
         // make sure audio can be found
-        if (tempSoundPoolSwitch && tile.audioForThisTileType.equals("X")) {
+        if (tile.audioForThisTileType.equals("X")) {
                 return false;
-        }
-
-        if(!tempSoundPoolSwitch) {
-            try{
-                getResources().getIdentifier(tile.audioForThisTileType, "raw", getPackageName());
-            } catch (NullPointerException e) {
-                 return false;
-            }
         }
 
         return true;
@@ -850,36 +928,11 @@ public abstract class GameActivity extends AppCompatActivity {
 
     protected int tileAudioNumber(Start.Tile tile) {
         String audioName = tile.getAudioNameAccountingForMultitypeSymbols();
-        if (tempSoundPoolSwitch) {
-            return tileAudioIDs.get(audioName);
-        } else {
-            return getResources().getIdentifier(audioName, "raw", getPackageName());
-        }
+        return tileAudioIDs.get(audioName);
     }
 
     protected void playTileAudio(boolean playFinalSound, int audioNumber, int audioDuration) {
-        if (tempSoundPoolSwitch) {
-            playTileAudioSoundPool(playFinalSound, audioNumber,audioDuration);
-        } else {
-            playTileAudioMediaPlayer(playFinalSound, audioNumber);
-        }
-    }
-
-
-
-
-
-    private void playTileAudioMediaPlayer(final boolean playFinalSound, int resID) {     //JP: for Media Player; tile audio
-
-        final MediaPlayer mp1 = MediaPlayer.create(this, resID);
-        mediaPlayerIsPlaying = true;
-        mp1.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-            @Override
-            public void onCompletion(MediaPlayer mp1) {
-                mpCompletion(mp1, playFinalSound);
-            }
-        });
-        mp1.start();
+        playTileAudioSoundPool(playFinalSound, audioNumber,audioDuration);
     }
 
     private void playTileAudioSoundPool(final boolean playFinalSound, int audioID, int audioDuration) {     //JP: for SoundPool, for tile audio
@@ -888,42 +941,18 @@ public abstract class GameActivity extends AppCompatActivity {
         soundSequencer.postDelayed(new Runnable() {
             public void run() {
                 if (playFinalSound) {
-                    updatePointsAndTrackers(0);
                     repeatLocked = false;
                     playCorrectFinalSound();
                 } else {
                     if (repeatLocked) {
                         setAllGameButtonsClickable();
                     }
-                    if (after12checkedTrackers == 1){
+                    if (uponMastery == 1 || !celebratingNow){
                         setOptionsRowClickable();
-                        // JP: In setting 1, the player can always keep advancing to the next tile/word/image
-                    }
-                    else if (trackerCount >0 && trackerCount % 12 != 0) {
-                        setOptionsRowClickable();
-                        // Otherwise, updatePointsAndTrackers will set it clickable only after
-                        // the player returns to earth (2) or sees the celebration screen (3)
                     }
                 }
             }
         }, audioDuration);
-    }
-
-    protected void mpCompletion(MediaPlayer mp, boolean isFinal) {
-        if (isFinal) {
-            updatePointsAndTrackers(0);
-            repeatLocked = false;
-            playCorrectFinalSound();
-        } else {
-            mediaPlayerIsPlaying = false;
-            if (repeatLocked) {
-                setAllGameButtonsClickable();
-            }
-            setOptionsRowClickable();
-            mp.reset(); //JP
-            mp.release();
-        }
-
     }
 
     @TargetApi(Build.VERSION_CODES.JELLY_BEAN_MR1)
@@ -1227,6 +1256,42 @@ public abstract class GameActivity extends AppCompatActivity {
 
         ArrayList<Start.Tile> tilesInWordSpelledCorrectly = tileList.parseWordIntoTiles(wordListWord.wordInLOP, wordListWord);
         return combineTilesToMakeWord(tilesInWordSpelledCorrectly, wordListWord, -1);
+    }
+
+    // Sort by natural tile order in tileList — same technique Chile uses so
+    // the keyboard reads in a consistent, linguistically meaningful order.
+    // Build a text→index lookup first to avoid O(n²) searches in sort.
+    // Notes above retained when moving method from Ethiopia.java to GameActivity.java
+    public static void sortTilesCanonical(List<Start.Tile> tiles) {
+        java.util.Map<String, Integer> tileOrder = new java.util.HashMap<>();
+        for (int t = 0; t < Start.tileList.size(); t++) {
+            tileOrder.putIfAbsent(Start.tileList.get(t).text, t);
+        }
+        tiles.sort((a, b) -> {
+            int ia = tileOrder.getOrDefault(a.text, Integer.MAX_VALUE);
+            int ib = tileOrder.getOrDefault(b.text, Integer.MAX_VALUE);
+            return Integer.compare(ia, ib);
+        });
+    }
+
+    public static void sortWordsCanonical(List<Start.Word> words) {
+        java.util.Map<String, Integer> tileOrder = new java.util.HashMap<>();
+        for (int t = 0; t < Start.tileList.size(); t++) {
+            tileOrder.putIfAbsent(Start.tileList.get(t).text, t);
+        }
+        words.sort((w1, w2) -> {
+            ArrayList<Start.Tile> tiles1 = tileList.parseWordIntoTiles(w1.wordInLOP, w1);
+            ArrayList<Start.Tile> tiles2 = tileList.parseWordIntoTiles(w2.wordInLOP, w2);
+            int minLen = Math.min(tiles1.size(), tiles2.size());
+            for (int i = 0; i < minLen; i++) {
+                int idx1 = tileOrder.getOrDefault(tiles1.get(i).text, Integer.MAX_VALUE);
+                int idx2 = tileOrder.getOrDefault(tiles2.get(i).text, Integer.MAX_VALUE);
+                if (idx1 != idx2) {
+                    return Integer.compare(idx1, idx2);
+                }
+            }
+            return Integer.compare(tiles1.size(), tiles2.size());
+        });
     }
 
 }
