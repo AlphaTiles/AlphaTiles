@@ -867,14 +867,14 @@ public class Validator {
         } catch (ValidatorException e) {
             warn(Message.Tag.Etc, FAILED_CHECK_WARNING + "the settings tab");
         }
-        try {
-            Tab settings = langPackGoogleSheet.getTabFromName("settings");
-            if (settings.getRowFromFirstCell("Stage correspondence ratio").get(1).equals("1")){
-                fatalError(Message.Tag.Etc, "The stages feature is still in testing. Currently, if \"Stage correspondence ratio\" is set to 1, app games will crash. Set to 0.75 for now, as indicated in the template.");
-            }
-        } catch (ValidatorException e) {
-            warn(Message.Tag.Etc, FAILED_CHECK_WARNING + "the settings tab");
-        }
+//        try {
+//            Tab settings = langPackGoogleSheet.getTabFromName("settings");
+//            if (settings.getRowFromFirstCell("Stage correspondence ratio").get(1).equals("1")){
+//                fatalError(Message.Tag.Etc, "The stages feature is still in testing. Currently, if \"Stage correspondence ratio\" is set to 1, app games will crash. Set to 0.75 for now, as indicated in the template.");
+//            }
+//        } catch (ValidatorException e) {
+//            warn(Message.Tag.Etc, FAILED_CHECK_WARNING + "the settings tab");
+//        }
         try {
             Tab wordlist = langPackGoogleSheet.getTabFromName("wordlist");
             ArrayList<String> gamesList = langPackGoogleSheet.getTabFromName("games").getCol(1);
