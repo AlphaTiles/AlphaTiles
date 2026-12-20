@@ -29,7 +29,7 @@ public final class ActivityLayouts {
 
         // Set Listener
         ViewCompat.setOnApplyWindowInsetsListener(view, (v, windowInsets) -> {
-            Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()| WindowInsetsCompat.Type.displayCutout());
 
             // Example: only add padding to the bottom if your content needs to avoid the nav bar
             v.setPadding(

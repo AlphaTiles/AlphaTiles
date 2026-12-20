@@ -34,11 +34,10 @@ public class Romania extends GameActivity {
     Start.Word[] groupOfWordsForActiveTile;
     String tileToStartOn;
     String typeOfTileToStartOn;
-    String boldNonIntialFocusTilesTest =  Start.settingsList.find("Bold Non-Initial Focus Tiles");
-    String boldInitialfocusTilesTest = settingsList.find("Bold Initial Focus Tiles");
     // settings to see tiles in focus bolded or not
-    boolean boldNonInitialFocusTiles = Boolean.parseBoolean(boldNonIntialFocusTilesTest); // bold non-initial tiles that are in focus
-    boolean boldInitialFocusTiles = Boolean.parseBoolean(boldInitialfocusTilesTest);     // bold initial tiles that are in focus
+    boolean boldNonInitialFocusTiles; // bold non-initial tiles that are in focus
+    boolean boldInitialFocusTiles;     // bold initial tiles that are in focus
+    Start.TileList gameTileList;
     private static final Logger LOGGER = Logger.getLogger(Romania.class.getName());
 
     protected int[] getGameButtons() {
@@ -77,7 +76,15 @@ public class Romania extends GameActivity {
         ActivityLayouts.applyEdgeToEdge(this, R.id.romaniaCL);
         ActivityLayouts.setStatusAndNavColors(this);
 
-        scanSetting = Integer.parseInt(Start.settingsList.find("Game 001 Scan Setting"));
+        String scanSettingTest = Start.settingsList.find("Romania: Scan Setting");
+        if (scanSettingTest.isEmpty()) {
+            scanSettingTest = Start.settingsList.find("Game 001 Scan Setting");
+        }
+        if (!scanSettingTest.isEmpty()) {
+            scanSetting = Integer.parseInt(scanSettingTest);
+        } else {
+            scanSetting = 1; // Default fallback value if neither setting is found
+        }
 
         // tileToStartOn = cumulativeStageBasedTileList.get(0).text;
         // typeOfTileToStartOn = cumulativeStageBasedTileList.get(0).typeOfThisTileInstance;
@@ -86,8 +93,17 @@ public class Romania extends GameActivity {
         String typeOfTileToStartOn = prefs.getString("typeOfLastActiveTileGame001_player" + playerString, this.typeOfTileToStartOn);
 
         // Load bold settings
-        boldNonInitialFocusTiles = prefs.getBoolean("boldNonInitialFocusTiles_player" + playerString, boldNonInitialFocusTiles);
-        boldInitialFocusTiles = prefs.getBoolean("boldInitialFocusTiles_player" + playerString, boldInitialFocusTiles);
+        String boldNonInitialFocusTilesTest = Start.settingsList.find("Apply Bold Yellow to Non-Initial Focus Tiles");
+        if (boldNonInitialFocusTilesTest.isEmpty()) {
+            boldNonInitialFocusTilesTest = Start.settingsList.find("Non-Initial Focus Tiles");
+        }
+        String boldInitialFocusTilesTest = Start.settingsList.find("Apply Bold Yellow to Initial Focus Tiles");
+        if (boldInitialFocusTilesTest.isEmpty()) {
+            boldInitialFocusTilesTest = Start.settingsList.find("Initial Focus Tiles");
+        }
+
+        boldNonInitialFocusTiles = Boolean.parseBoolean(boldNonInitialFocusTilesTest); // bold non-initial tiles that are in focus
+        boldInitialFocusTiles = Boolean.parseBoolean(boldInitialFocusTilesTest);     // bold initial tiles that are in focus
 
         scriptDirection = Start.langInfoList.find("Script direction (LTR or RTL)");
         ImageView backwardArrowImage = (ImageView) findViewById(R.id.backwardArrowImage);
@@ -111,18 +127,31 @@ public class Romania extends GameActivity {
             hideInstructionAudioImage();
         }
 
+        gameTileList = new Start.TileList();
+        if (exclusive) {
+            gameTileList.addAll(tileStagesLists.get(stage - 1));
+            sortTilesCanonical(gameTileList);
+        } else {
+            gameTileList = cumulativeStageBasedTileList;
+        }
+
         int i = 0;
-        while (!(cumulativeStageBasedTileList.get(i).text.equals(tileToStartOn)
-                && cumulativeStageBasedTileList.get(i).typeOfThisTileInstance.equals(typeOfTileToStartOn))) {
+        while (!(gameTileList.get(i).text.equals(tileToStartOn)
+                && gameTileList.get(i).typeOfThisTileInstance.equals(typeOfTileToStartOn))) {
             i++;
-            if (i >= cumulativeStageBasedTileList.size()) {
+            if (i >= gameTileList.size()) {
                 // saved tile not in this stage, so start with the 0th tile
                 LOGGER.info("onCreate: saved tile=" + tileToStartOn + " not in this stage, start with tile 0");
                 i = 0;
                 break;
             }
         }
-        activeTile = cumulativeStageBasedTileList.get(i);
+        indexWithinGroup = prefs.getInt("lastIndexWithinGroupGame001_player" + playerString, 0);
+        if (savedInstanceState != null) {
+            indexWithinGroup = savedInstanceState.getInt("indexWithinGroup", indexWithinGroup);
+        }
+
+        activeTile = gameTileList.get(i);
         setUpBasedOnGameTile(activeTile);
     }
 
@@ -256,6 +285,9 @@ public class Romania extends GameActivity {
         if (indexWithinGroup == groupCount) {
             indexWithinGroup = 0;
         }
+        SharedPreferences.Editor editor = prefs.edit();
+        editor.putInt("lastIndexWithinGroupGame001_player" + playerString, indexWithinGroup);
+        editor.apply();
         refWord = groupOfWordsForActiveTile[indexWithinGroup];
 
         if (scanSetting == 3) {
@@ -310,6 +342,9 @@ public class Romania extends GameActivity {
         if (indexWithinGroup == -1) {
             indexWithinGroup = groupCount - 1;
         }
+        SharedPreferences.Editor editor = prefs.edit();
+        editor.putInt("lastIndexWithinGroupGame001_player" + playerString, indexWithinGroup);
+        editor.apply();
         refWord = groupOfWordsForActiveTile[indexWithinGroup];
 
         if (scanSetting == 3) {
@@ -362,34 +397,31 @@ public class Romania extends GameActivity {
     public void goToNextTile(View View) {
         directionIsForward = true;
         Start.Tile oldTile = activeTile;
-        activeTile = cumulativeStageBasedTileList.returnNextTile(oldTile);
-        // LOGGER.info("goToNextTile: " + oldTile.text +"/" + activeTile.text);
+        activeTile = gameTileList.returnNextTile(oldTile);
         if (scanSetting == 1) {
             while (Start.wordList.numberOfWordsForActiveTile(activeTile, 1) == 0) {
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnNextTile(oldTile);
+                activeTile = gameTileList.returnNextTile(oldTile);
             }
         } else if (scanSetting == 2) {
             while ((activeTile.text.length() == 1 && Character.isWhitespace(activeTile.text.charAt(0)))
                     || Start.wordList.numberOfWordsForActiveTile(activeTile, 2) == 0) {
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnNextTile(oldTile);
+                activeTile = gameTileList.returnNextTile(oldTile);
             }
-            // LOGGER.info("goToNextTile: " + oldTile.text +"/" + activeTile.text);
         } else {
             while ((activeTile.text.length() == 1 && Character.isWhitespace(activeTile.text.charAt(0))) ||
                     Start.wordList.numberOfWordsForActiveTile(activeTile, 3) == 0) {
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnNextTile(oldTile);
+                activeTile = gameTileList.returnNextTile(oldTile);
             }
         }
         // If we are not distinguishing between multitype tiles, and this is a multitype tile,
         // loop until we find a new one (same text - the type will be different).
         if (!differentiatesTileTypes && MULTITYPE_TILES.contains(activeTile.text)) {
             while (activeTile.text.equals(oldTile.text)) {
-                LOGGER.info("goToNextTile: skip to one more after " + activeTile.text);
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnNextTile(oldTile);
+                activeTile = gameTileList.returnNextTile(oldTile);
             }
         }
 
@@ -397,38 +429,37 @@ public class Romania extends GameActivity {
         SharedPreferences.Editor editor = prefs.edit();
         editor.putString("lastActiveTileGame001_player" + playerString, activeTile.text);
         editor.putString("typeOfLastActiveTileGame001_player" + playerString, activeTile.typeOfThisTileInstance);
+        editor.putInt("lastIndexWithinGroupGame001_player" + playerString, 0);
         editor.apply();
-        // LOGGER.info("goToNextTile: " + oldTile.text +"/" + activeTile.text);
         setUpBasedOnGameTile(activeTile);
     }
 
     public void goToPreviousTile(View View) {
         directionIsForward = false;
         Start.Tile oldTile = activeTile;
-        activeTile = cumulativeStageBasedTileList.returnPreviousTile(oldTile);
+        activeTile = gameTileList.returnPreviousTile(oldTile);
         if (scanSetting == 1) {
             while (Start.wordList.numberOfWordsForActiveTile(activeTile, 1) == 0) {
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnPreviousTile(oldTile);
+                activeTile = gameTileList.returnPreviousTile(oldTile);
             }
         } else if (scanSetting == 2) {
             while ((activeTile.text.length() == 1 && Character.isWhitespace(activeTile.text.charAt(0))) || Start.wordList.numberOfWordsForActiveTile(activeTile, 2) == 0) {
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnPreviousTile(oldTile);
+                activeTile = gameTileList.returnPreviousTile(oldTile);
             }
         } else {
             while ((activeTile.text.length() == 1 && Character.isWhitespace(activeTile.text.charAt(0))) || Start.wordList.numberOfWordsForActiveTile(activeTile, 3) == 0) {
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnPreviousTile(oldTile);
+                activeTile = gameTileList.returnPreviousTile(oldTile);
             }
         }
         // If we are not distinguishing between multitype tiles, and this is a multitype tile,
         // loop until we find a new one (same text - the type will be different).
         if (!differentiatesTileTypes && MULTITYPE_TILES.contains(activeTile.text)) {
             while (activeTile.text.equals(oldTile.text)) {
-                LOGGER.info("goToPreviousTile: skip to one more before " + activeTile.text);
                 oldTile = activeTile;
-                activeTile = cumulativeStageBasedTileList.returnPreviousTile(oldTile);
+                activeTile = gameTileList.returnPreviousTile(oldTile);
             }
         }
 
@@ -437,6 +468,7 @@ public class Romania extends GameActivity {
         String playerString = Util.returnPlayerStringToAppend(playerNumber);
         editor.putString("lastActiveTileGame001_player" + playerString, activeTile.text);
         editor.putString("typeOfLastActiveTileGame001_player" + playerString, activeTile.typeOfThisTileInstance);
+        editor.putInt("lastIndexWithinGroupGame001_player" + playerString, 0);
         editor.apply();
         setUpBasedOnGameTile(activeTile);
     }
@@ -512,22 +544,4 @@ public class Romania extends GameActivity {
         }
     }
 
-    private void updateBoldSettings() {
-        SharedPreferences.Editor editor = prefs.edit();
-        editor.putBoolean("boldNonInitialFocusTiles_player" + playerString, boldNonInitialFocusTiles);
-        editor.putBoolean("boldInitialFocusTiles_player" + playerString, boldInitialFocusTiles);
-        editor.apply();
-    }
-
-    private void toggleBoldNonInitialFocusTiles() {
-        boldNonInitialFocusTiles = !boldNonInitialFocusTiles;
-        updateBoldSettings();
-        setUpBasedOnGameTile(activeTile);
-    }
-
-    private void toggleBoldInitialFocusTiles() {
-        boldInitialFocusTiles = !boldInitialFocusTiles;
-        updateBoldSettings();
-        setUpBasedOnGameTile(activeTile);
-    }
 }

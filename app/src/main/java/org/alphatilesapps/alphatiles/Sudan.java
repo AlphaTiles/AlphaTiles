@@ -7,6 +7,7 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.constraintlayout.widget.ConstraintSet;
 
@@ -63,14 +64,23 @@ public class Sudan extends GameActivity {
 
     @Override
     protected void hideInstructionAudioImage() {
-        ImageView instructionsButton = (ImageView) findViewById(R.id.instructions);
+        ImageView instructionsButton = findViewById(R.id.instructions);
         instructionsButton.setVisibility(View.GONE);
 
     }
 
     @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("currentPageNumber", currentPageNumber);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            currentPageNumber = savedInstanceState.getInt("currentPageNumber", currentPageNumber);
+        }
         context = this;
         int gameID = 0;
         determineNumPages(); // JP
@@ -79,22 +89,22 @@ public class Sudan extends GameActivity {
             setContentView(R.layout.sudan_syll);
             gameID = R.id.sudansyllCL;
             splitSyllablesListAcrossPages();
-            showCorrectNumSyllables(0);
+            showCorrectNumSyllables(currentPageNumber);
         } else {
             setContentView(R.layout.sudan);
             gameID = R.id.sudanCL;
             splitTileListAcrossPages();
-            showCorrectNumTiles(0);
+            showCorrectNumTiles(currentPageNumber);
         }
 
         ActivityLayouts.applyEdgeToEdge(this, gameID);
         ActivityLayouts.setStatusAndNavColors(this);
 
         if (scriptDirection.equals("RTL")) {
-            ImageView instructionsImage = (ImageView) findViewById(R.id.instructions);
-            ImageView nextSet = (ImageView) findViewById(R.id.nextSet);
+            ImageView instructionsImage = findViewById(R.id.instructions);
+            ImageView nextSet = findViewById(R.id.nextSet);
 
-            ImageView previousSet = (ImageView) findViewById(R.id.previousSet);
+            ImageView previousSet = findViewById(R.id.previousSet);
             previousSet.setRotationY(180);
 
             instructionsImage.setRotationY(180);
@@ -122,6 +132,27 @@ public class Sudan extends GameActivity {
         constraintSet.applyTo(constraintLayout);
     }
 
+    private List<Tile> getGameTiles() {
+        List<Tile> allTiles = new ArrayList<>();
+        if (exclusive) {
+            Start.TileList stageTiles = new Start.TileList();
+            stageTiles.addAll(tileStagesLists.get(stage - 1));
+            sortTilesCanonical(stageTiles);
+            for (Tile t : stageTiles) {
+                if (!SAD.contains(t) && !SILENT_PLACEHOLDER_CONSONANTS.contains(t)) {
+                    allTiles.add(t);
+                }
+            }
+        } else {
+            for (Tile t : cumulativeStageBasedTileList) {
+                if (!SAD.contains(t) && !SILENT_PLACEHOLDER_CONSONANTS.contains(t)) {
+                    allTiles.add(t);
+                }
+            }
+        }
+        return allTiles;
+    }
+
     public void determineNumPages() {
 
         tilePagesLists.add(tilePage);
@@ -135,7 +166,8 @@ public class Sudan extends GameActivity {
                 total = total - syllablesPerPage;
             }
         } else {
-            int total = cumulativeStageBasedTileList.size() - SAD.size() - SILENT_PLACEHOLDER_CONSONANTS.size() - tilesPerPage;
+            List<Tile> allTiles = getGameTiles();
+            int total = allTiles.size() - tilesPerPage;
             while (total >= 0) {
                 numPages++;
                 List<Start.Tile> page = new ArrayList<>();
@@ -147,15 +179,14 @@ public class Sudan extends GameActivity {
 
     public void splitTileListAcrossPages() {
 
-        int numTiles = cumulativeStageBasedTileList.size() - SAD.size() - SILENT_PLACEHOLDER_CONSONANTS.size();
+        List<Tile> allTiles = getGameTiles();
+        int numTiles = allTiles.size();
         int tileIndex = 0;
         for (int i = 0; i <= numPages; i++) {
             for (int j = 0; j < tilesPerPage; j++) {
                 if(tileIndex < numTiles) {
-                    Tile thisTile = cumulativeStageBasedTileList.get(tileIndex);
-                    if (!SAD.contains(thisTile) && !SILENT_PLACEHOLDER_CONSONANTS.contains(thisTile)) {
-                        tilePagesLists.get(i).add(thisTile);
-                    }
+                    Tile thisTile = allTiles.get(tileIndex);
+                    tilePagesLists.get(i).add(thisTile);
                     tileIndex++;
                 }
             }

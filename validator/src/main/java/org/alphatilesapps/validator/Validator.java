@@ -319,7 +319,7 @@ public class Validator {
             Map.entry("gametiles", "A1:Q"),
             Map.entry("wordlist", "A1:F"),
             Map.entry("keyboard", "A1:B"),
-            Map.entry("games", "A1:H"),
+            Map.entry("games", "A1:L"),
             Map.entry("syllables", "A1:G"),
             Map.entry("resources", "A1:C"),
             Map.entry("settings", "A1:B"),
@@ -597,7 +597,7 @@ public class Validator {
                     Tab langInfo = langPackGoogleSheet.getTabFromName("langinfo");
                     scriptType = langInfo.getRowFromFirstCell("Script type").get(1); // sets global variable used to determine simple/complex parse
                 } catch (ValidatorException e) {
-                    fatalError(Message.Tag.Etc, "In langinfo \"Script type\" must be either \"Arabic,\" \"Devanagari,\" \"Khmer,\" \"Lao,\" \"Roman,\"or \"Thai\". Please add a valid script type.");
+                    fatalError(Message.Tag.Etc, "In langinfo \"Script type\" must be either \"Ancient South Arabian,\" \"Arabic,\" \"Devanagari,\" \"Karreni,\" \"Khmer,\" \"Lao,\" \"Roman,\"or \"Thai\". Please add a valid script type.");
                 }
 
                 try {
@@ -867,21 +867,21 @@ public class Validator {
         } catch (ValidatorException e) {
             warn(Message.Tag.Etc, FAILED_CHECK_WARNING + "the settings tab");
         }
-        try {
-            Tab settings = langPackGoogleSheet.getTabFromName("settings");
-            if (settings.getRowFromFirstCell("Stage correspondence ratio").get(1).equals("1")){
-                fatalError(Message.Tag.Etc, "The stages feature is still in testing. Currently, if \"Stage correspondence ratio\" is set to 1, app games will crash. Set to 0.75 for now, as indicated in the template.");
-            }
-        } catch (ValidatorException e) {
-            warn(Message.Tag.Etc, FAILED_CHECK_WARNING + "the settings tab");
-        }
+//        try {
+//            Tab settings = langPackGoogleSheet.getTabFromName("settings");
+//            if (settings.getRowFromFirstCell("Stage correspondence ratio").get(1).equals("1")){
+//                fatalError(Message.Tag.Etc, "The stages feature is still in testing. Currently, if \"Stage correspondence ratio\" is set to 1, app games will crash. Set to 0.75 for now, as indicated in the template.");
+//            }
+//        } catch (ValidatorException e) {
+//            warn(Message.Tag.Etc, FAILED_CHECK_WARNING + "the settings tab");
+//        }
         try {
             Tab wordlist = langPackGoogleSheet.getTabFromName("wordlist");
             ArrayList<String> gamesList = langPackGoogleSheet.getTabFromName("games").getCol(1);
             if (!gamesList.contains("Italy")) {
                 recommend(Message.Tag.Etc, "It is recommended that you include the Italy game");
             } else if (wordlist.size() < 55) {
-                fatalError(Message.Tag.Etc, "the Italy game requires at least 54 words, you only provide " + wordlist.size());
+                fatalError(Message.Tag.Etc, "By default, the Italy game requires 54 or more words. You only provided " + (wordlist.size() - 1) + ". Add more words or set the Italy deck size in the settings tab to a value 16 or greater.");
             }
 
             if (gamesList.size() < 7) {
@@ -899,11 +899,29 @@ public class Validator {
             if (!gamesList.contains("Malaysia")) {
                 recommend(Message.Tag.Etc, "it is recommended that you include the Malaysia game");
             }
+            if (!gamesList.contains("England")) {
+                recommend(Message.Tag.Etc, "it is recommended that you include the England game");
+            }
+            if (!gamesList.contains("Ethiopia")) {
+                recommend(Message.Tag.Etc, "it is recommended that you include the Ethiopia game");
+            }
+            if (!gamesList.contains("Senegal")) {
+                recommend(Message.Tag.Etc, "it is recommended that you include the Senegal game");
+            }
 
             try {
                 if (langPackGoogleSheet.getTabFromName("settings").getRowFromFirstCell("Has tile audio").get(1).equals("TRUE")) {
                     if (!gamesList.contains("Iraq")) {
                         recommend(Message.Tag.Etc, "it is recommended that you include the Iraq game, either challenge level 1 (random words) or 2 (iconic words)");
+                    }
+                    if (!gamesList.contains("Cameroon")) {
+                        recommend(Message.Tag.Etc, "it is recommended that you include the Cameroon game, which has 8 challenge levels for each stage");
+                    }
+                    if (!gamesList.contains("India")) {
+                        recommend(Message.Tag.Etc, "it is recommended that you include the India game, which has 6 challenge levels for each stage");
+                    }
+                    if (!gamesList.contains("Indonesia")) {
+                        recommend(Message.Tag.Etc, "it is recommended that you include the Indonesia game (only one challenge level) once for each defined stage or once with stage=1 in the games tab if stages have not been set up");
                     }
                 }
             } catch (Exception ignored) {
